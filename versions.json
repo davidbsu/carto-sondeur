@@ -1,10 +1,11 @@
 {
  "carto": 1,
  "windows": {
-  "version": "1.15.0",
+  "version": "1.16.0",
   "coquille": "1.15.0",
-  "sha256": "42f75ab46a4c05783dff388374685e5ca4762ee7f36dc8c6277aa1a1ce6831c6",
+  "sha256": "b67a69c1de6021ca2bd06dca0131212ee543055fc8b4f4e4c473bc18c8de9f56",
   "notes": [
+   "Le programme existe aussi pour Mac",
    "Bouton « Exporter pour partager » : une copie du projet sans dates ni adresse de serveur",
    "Mises à jour proposées directement dans le programme"
   ]
