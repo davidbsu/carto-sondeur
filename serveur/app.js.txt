@@ -1,0 +1,566 @@
+'use strict';
+{
+const $ = i => document.getElementById(i), D = Math.PI / 180, API = 'api/index.php?a=';
+const fr = (v, d = 1) => v.toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
+const mem = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) { } } };
+const info = t => { $('info').textContent = t || ''; };
+let jeton = mem.get('carto-jeton'), creation = false, enLigne = [];
+
+/* ---------- Serveur ---------- */
+class Refus extends Error { constructor(m, c) { super(m); this.code = c; } }
+async function api(a, o = {}) {
+  let r;
+  try { r = await fetch(API + a, { ...o, cache: 'no-store', headers: { ...(jeton ? { 'X-Carto-Jeton': jeton } : {}), ...(o.body ? { 'Content-Type': 'application/json' } : {}) } }); }
+  catch (e) { throw new Refus('Pas de réseau.', 0); }
+  if (r.ok) return r;
+  let m = 'Le serveur ne répond pas correctement.';
+  try { m = (await r.json()).erreur || m; } catch (e) { }
+  if (r.status === 401) { jeton = null; mem.set('carto-jeton', null); }
+  throw new Refus(m, r.status);
+}
+const ouvrirGz = async b => JSON.parse(await new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).text());
+
+/* ---------- Cartes gardées dans le téléphone ---------- */
+let base = null;
+const bd = () => base ||= new Promise((r, j) => { const q = indexedDB.open('carto-mobile', 1); q.onupgradeneeded = () => q.result.createObjectStore('cartes', { keyPath: 'id' }); q.onsuccess = () => r(q.result); q.onerror = () => { base = null; j(q.error); }; });
+const bdo = async (mode, f) => { const t = (await bd()).transaction('cartes', mode), q = f(t.objectStore('cartes')); return new Promise((r, j) => { t.oncomplete = () => r(q.result); t.onerror = t.onabort = () => j(t.error || Error()); }); };
+const gardees = () => bdo('readonly', s => s.getAll()).catch(() => []);
+
+/* ---------- Photos aériennes ---------- */
+const TU = 'carto-tuiles';
+const tURL = (z, x, y) => `https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=ORTHOIMAGERY.ORTHOPHOTOS&STYLE=normal&TILEMATRIXSET=PM&FORMAT=image/jpeg&TILEMATRIX=${z}&TILEROW=${y}&TILECOL=${x}`;
+const tLon = (x, z) => x / 2 ** z * 360 - 180, tLat = (y, z) => Math.atan(Math.sinh(Math.PI * (1 - 2 * y / 2 ** z))) / D;
+const tX = (lo, z) => (lo + 180) / 360 * 2 ** z, tY = (la, z) => (1 - Math.asinh(Math.tan(la * D)) / Math.PI) / 2 * 2 ** z;
+function tuilesDe(c) {
+  const [x0, y0, x1, y1] = cadre(c), m = 150, LL = (x, y) => [y / c.k[1] + c.o[0], x / c.k[0] + c.o[1]], [s, w] = LL(x0 - m, y0 - m), [n, e] = LL(x1 + m, y1 + m), l = [];
+  for (let z = 12; z <= 18; z++) { const q = []; for (let x = Math.floor(tX(w, z)); x <= tX(e, z); x++) for (let y = Math.floor(tY(n, z)); y <= tY(s, z); y++) q.push(tURL(z, x, y)); if (l.length + q.length > 900) break; l.push(...q); }
+  return l;
+}
+const pause = t => new Promise(r => setTimeout(r, t));
+async function chargerTuiles(urls, avance) {
+  const c = await caches.open(TU); let i = 0, fait = 0, rate = 0;
+  const un = async () => { while (i < urls.length) { const u = urls[i++]; let ok = !!await c.match(u);
+    for (let k = 0; !ok && k < 3; k++) { try { const r = await fetch(u); if (r.ok) { await c.put(u, r); ok = true; } else if (r.status === 404) break; else await pause(6000); } catch (e) { if (!navigator.onLine) break; await pause(1500); } }
+    if (!ok) rate++; avance(++fait / urls.length); } };
+  await Promise.all([un(), un(), un(), un()]); return rate;
+}
+async function oublierTuiles(urls) { const garde = new Set((await gardees()).flatMap(k => k.tuiles)); const c = await caches.open(TU); for (const u of urls) if (!garde.has(u)) await c.delete(u); }
+
+/* ---------- Accueil ---------- */
+const el = (t, x, c) => { const e = document.createElement(t); if (x != null) e.textContent = x; if (c) e.className = c; return e; };
+const bouton = (t, f, c) => { const b = el('button', t, c); b.onclick = f; return b; };
+const jour = t => new Date(t * 1000).toLocaleString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+let occupe = false;
+/* Accueil : en haut, les cartes à télécharger ou à mettre à jour ; dessous, les autres à faire défiler. Tout est par ordre alphabétique. */
+let vueId = mem.get('carto-vue');
+function carrousel(L) {
+  const c = el('div', null, 'car'), n = L.length; c.append(...L.map(x => x.d)); if (n < 2) { c.className = 'car seul'; return [c]; }
+  c.tabIndex = 0; c.setAttribute('role', 'group'); c.setAttribute('aria-label', `Vos cartes, ${n} à faire défiler`);
+  const t = el('div', null, 'pts'), ga = i => L[i].d.offsetLeft - (c.clientWidth - L[i].d.offsetWidth) / 2, P = n > 8 ? [] : L.map((x, i) => { const b = bouton('', () => c.scrollTo({ left: ga(i), behavior: 'smooth' })); b.setAttribute('aria-label', x.nom); return b; }), nb = el('span'); t.append(...(P.length ? P : [nb]));
+  const marque = () => { let i = 0; for (let k = 1; k < n; k++) if (Math.abs(ga(k) - c.scrollLeft) < Math.abs(ga(i) - c.scrollLeft)) i = k; P.forEach((b, k) => b.setAttribute('aria-current', k === i)); nb.textContent = `${i + 1} sur ${n}`; return i; };
+  c.onscroll = () => { if (c.clientWidth) vueId = L[marque()].id; };
+  /* on retrouve la dernière carte regardée */
+  c.placer = () => { const i = Math.max(0, L.findIndex(x => x.id === vueId)); c.scrollLeft = ga(i); marque(); }; return [c, t];
+}
+async function lister() {
+  const loc = await gardees(), M = new Map(loc.map(k => [k.id, k])), ids = [...new Set([...enLigne.map(p => p.id), ...loc.map(k => k.id)])];
+  const T = ids.map(id => {
+    const s = enLigne.find(p => p.id === id), k = M.get(id), d = el('div', null, 'l'), b = el('div', null, 'b'), neuf = s && k && s.rev !== k.rev;
+    d.append(el('h2', (s || k).nom), el('p', k ? `Dans le téléphone, version du ${jour(k.maj)}.${neuf ? ' Une version plus récente est en ligne.' : ''}${k.manque ? ` Photo incomplète : ${k.manque} images manquantes.` : ''}` : `En ligne, version du ${jour(s.maj)}.`, 'm'));
+    if (k) b.append(bouton('Ouvrir', () => ouvrir(k), 'p'));
+    if (s && (!k || neuf || k.manque)) b.append(bouton(k ? 'Mettre à jour' : 'Télécharger', () => telecharger(s, d), k ? '' : 'p'));
+    if (k) { let sur = false; const r = bouton('Retirer du téléphone', async () => { if (!sur) { sur = true; r.textContent = 'Confirmer le retrait'; setTimeout(() => { sur = false; r.textContent = 'Retirer du téléphone'; }, 4000); return; } await bdo('readwrite', o => o.delete(id)); await oublierTuiles(k.tuiles); lister(); }); b.append(r); }
+    d.append(b); return { d, id, nom: (s || k).nom, haut: !k || neuf || !!(s && k.manque) };
+  }).sort((a, b) => a.nom.localeCompare(b.nom, 'fr', { numeric: true, sensitivity: 'base' })), bas = T.filter(x => !x.haut), C1 = bas.length ? carrousel(bas) : [];
+  $('liste').replaceChildren(...T.filter(x => x.haut).map(x => x.d), ...C1); C1[0]?.placer?.();
+  if (!ids.length && jeton) $('liste').append(el('p', 'Aucune carte. Envoyez un projet depuis Carto sondeur sur votre ordinateur, puis touchez Actualiser.', 'm'));
+}
+async function telecharger(s, d) {
+  if (occupe) return info('Un téléchargement est déjà en cours.'); occupe = true; info('');
+  vueId = s.id; const pr = el('progress'), tx = el('p', 'Carte…', 'm'); pr.max = 1; pr.value = 0; d.append(tx, pr);
+  try {
+    const r = await api('carte&id=' + s.id), rev = +r.headers.get('X-Carto-Rev') || s.rev, carte = await ouvrirGz(await r.blob());
+    if (carte.carte !== 1) throw new Refus('Cette carte demande une version plus récente de l\'application.', 0);
+    const tuiles = tuilesDe(carte), av = (await gardees()).find(k => k.id === s.id), fiche = { id: s.id, nom: s.nom, rev, maj: s.maj, carte, tuiles, manque: tuiles.length };
+    await bdo('readwrite', o => o.put(fiche)); tx.textContent = 'Photo aérienne…';
+    fiche.manque = await chargerTuiles(tuiles, v => { pr.value = v; }); await bdo('readwrite', o => o.put(fiche)); if (av) await oublierTuiles(av.tuiles);
+    navigator.storage?.persist?.().catch(() => { }); info(fiche.manque ? 'Carte prête, mais la photo est incomplète.' : `« ${s.nom} » est prête, même sans réseau.`);
+  } catch (e) { info(e instanceof Refus ? e.message : 'Le téléchargement a échoué. Vérifiez la place libre et réessayez.'); }
+  occupe = false; formulaire(); lister();
+}
+async function formulaire() {
+  $('pied').hidden = !jeton; $('fc').hidden = !!jeton; if (jeton) return;
+  try { const p = await (await api('ping')).json(); creation = !p.compte; } catch (e) { creation = false; info(e.code === 0 ? 'Pas de réseau : seules les cartes déjà téléchargées sont disponibles.' : e.message); }
+  $('fct').textContent = creation ? 'Créer votre compte' : 'Connexion'; $('ok').textContent = creation ? 'Créer le compte' : 'Se connecter';
+  $('fcm').textContent = creation ? 'À faire une seule fois. Le mot de passe doit avoir au moins 10 caractères. Notez-le : il ne peut pas être retrouvé.' : 'Utilisez le même compte que sur l\'ordinateur.';
+  $('lcode').hidden = $('lmdp2').hidden = !creation; $('mdp').autocomplete = creation ? 'new-password' : 'current-password';
+}
+async function actualiser() { if (jeton) try { enLigne = (await (await api('projets')).json()).projets; info(''); } catch (e) { info(e.code === 0 ? 'Pas de réseau : seules les cartes déjà téléchargées sont disponibles.' : e.message); } await formulaire(); await lister(); }
+$('fc').onsubmit = async e => {
+  e.preventDefault(); info(''); if (creation && $('mdp').value !== $('mdp2').value) return info('Les deux mots de passe sont différents.'); $('ok').disabled = true;
+  try { const r = await (await api(creation ? 'creer' : 'connexion', { method: 'POST', body: JSON.stringify({ code: $('code').value, nom: $('nom').value, mdp: $('mdp').value, appareil: 'Téléphone' }) })).json(); jeton = r.jeton; mem.set('carto-jeton', jeton); $('mdp').value = $('mdp2').value = $('code').value = ''; await actualiser(); voirVersion(); }
+  catch (x) { info(x.message); } $('ok').disabled = false;
+};
+/* nouvelle version : le serveur interroge le site des mises à jour, puis remplace lui-même ses fichiers à la demande */
+let plusTard = false;
+async function voirVersion() {
+  if (!jeton || occupe) return; let v; try { v = await (await api('version')).json(); } catch (e) { return; }
+  const n = v.nouvelle; $('maj').hidden = !n || plusTard; if (n) { $('mat').textContent = 'Nouvelle version ' + n.version; $('man').replaceChildren(...n.notes.map(t => el('li', t))); }
+  $('mrp').hidden = !v.avant; if (v.avant) { $('mar').dataset.v = v.avant; $('mar').textContent = 'Revenir à la version ' + v.avant; }
+}
+/* les fichiers sont en place : on attend que le téléphone les ait pris, puis on rouvre la page */
+async function changer(a, dire) {
+  const v = (await (await api(a, { method: 'POST', body: '{}' })).json()).version; mem.set('carto-maj', v); dire(`Version ${v} installée. L'application se rouvre…`);
+  const f = () => location.reload(), s = navigator.serviceWorker, r = s && await s.getRegistration().catch(() => null); if (!r) return f();
+  s.addEventListener('controllerchange', f, { once: true }); r.update().catch(() => { }); setTimeout(f, 15000);
+}
+$('mao').onclick = async () => {
+  if (occupe) return info('Attendez la fin du téléchargement en cours.'); const dire = t => { $('mae').textContent = t; $('mae').hidden = false; };
+  occupe = true; $('mab').hidden = true; dire('Mise à jour en cours. Laissez l\'application ouverte…');
+  try { await changer('maj', dire); } catch (e) { occupe = false; $('mab').hidden = false; dire(e.code === 0 ? 'Pas de réseau. Réessayez quand la connexion sera revenue.' : e.message); if (e.code === 401) actualiser(); }
+};
+$('map').onclick = () => { plusTard = true; $('maj').hidden = true; };
+{ let sur = 0; $('mar').onclick = async () => {
+  const b = $('mar'), t = 'Revenir à la version ' + b.dataset.v; if (!sur) { b.textContent = 'Confirmer le retour'; sur = setTimeout(() => { sur = 0; b.textContent = t; }, 4000); return; }
+  clearTimeout(sur); sur = 0; if (occupe) return info('Attendez la fin du téléchargement en cours.'); occupe = true; b.disabled = true; b.textContent = 'Retour en cours…'; try { await changer('restaurer', info); } catch (e) { info(e.message); occupe = false; b.disabled = false; b.textContent = t; }
+}; }
+$('act').onclick = () => { actualiser(); voirVersion(); };
+$('dec').onclick = async () => { try { await api('deconnexion', { method: 'POST', body: '{}' }); } catch (e) { } jeton = null; mem.set('carto-jeton', null); enLigne = []; $('maj').hidden = $('mrp').hidden = true; formulaire(); lister(); };
+
+/* ---------- Carte ---------- */
+const cv = $('cv'), g = cv.getContext('2d'), V = { x: 0, y: 0, s: 1 };
+let R = { st: 1, mn: 0, mx: 1 }, LI = [], fondM = 1, K = null, C = null, Z = null, img = null, cw = 1, ch = 1, ph = false, fond = true, moi = null, suivre = false, veille = null, suivi = null, point = null, niv = 0, tuiles = new Map(), horl = 0;
+const xy = (la, lo) => [(lo - C.o[1]) * C.k[0], (la - C.o[0]) * C.k[1]], ll = (x, y) => [y / C.k[1] + C.o[0], x / C.k[0] + C.o[1]];
+const sx = x => (x - V.x) * V.s + cw / 2, sy = y => ch / 2 - (y - V.y) * V.s, wx = a => (a - cw / 2) / V.s + V.x, wy = b => (ch / 2 - b) / V.s + V.y;
+function cadre(c) { let a = 1e9, b = 1e9, d = -1e9, e = -1e9; const u = (x, y) => { a = Math.min(a, x); d = Math.max(d, x); b = Math.min(b, y); e = Math.max(e, y); }; u(c.x0, c.y0); u(c.x0 + (c.W - 1) * c.c, c.y0 + (c.H - 1) * c.c); for (const q of c.iso) if (!q[0]) { let x = 0, y = 0; for (let i = 0; i < q[2].length; i += 2) { x += q[2][i]; y += q[2][i + 1]; u(x / 10, y / 10); } } return [a, b, d, e]; }
+/* Niveau du jour : profondeur du jour = profondeur de la carte + niv. Si la palette couvrait tout le fond, sa fin suit le point le plus profond du jour. */
+const finPal = () => Math.max(R.mn + .5, R.mx >= fondM - .01 ? R.mx + niv : R.mx);
+const teinte = z => { const p = C.pal, n = p.c.length - 1; let t = (Math.floor(Math.max(0, z) / R.st + 1e-6) * R.st - R.mn) / (finPal() - R.mn); t = Math.max(0, Math.min(.9999, t)) * n; const i = t | 0, f = t - i; return p.c[i].map((a, k) => a + (p.c[i + 1][k] - a) * f); };
+/* dureté et végétation, jointes par l'ordinateur : 0 à 250, 255 = pas de mesure */
+const PF = { a: [[250, 240, 205], [238, 196, 120], [206, 120, 55], [140, 55, 40], [70, 20, 40]], b: [[238, 240, 200], [190, 220, 120], [105, 180, 75], [35, 120, 60], [8, 62, 42]] }, NF = { a: 'Dureté', b: 'Végétation' };
+let FD = 'z', FV = null;
+const teinteF = v => { const r = PF[FD], t = (Math.min(9, Math.floor(v / 25)) + .5) / 10 * (r.length - 1), i = t | 0, f = t - i; return r[i].map((a, j) => a + (r[i + 1][j] - a) * f); };
+const couleur = i => FV ? (FV[i] > 250 ? null : teinteF(FV[i])) : teinte(Z[i] / 100 + niv);
+function choixFond(k) {
+  FD = k !== 'z' && C.fonds?.[k] ? k : 'z'; FV = null; if (FD !== 'z') { const b = atob(C.fonds[FD].v); FV = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) FV[i] = b.charCodeAt(i); }
+  for (const q of ['z', 'a', 'b']) presse('f' + q, FD === q); $('leg').hidden = !FV; $('leg').className = 'l' + FD; if (FV) $('legt').textContent = NF[FD];
+}
+/* mesure à un endroit, en pour cent ; vide si la couche n'est pas affichée ou sans mesure */
+function mesure(x, y) { if (!FV) return ''; const i = Math.round((x - C.x0) / C.c), j = Math.round((y - C.y0) / C.c), v = i < 0 || j < 0 || i >= C.W || j >= C.H ? 255 : FV[j * C.W + i]; return v > 250 ? '' : NF[FD] + ' ' + Math.round(v / 2.5) + ' %'; }
+/* Side Imaging préparé par l'ordinateur : tuiles Web Mercator, décodées seulement quand elles sont à l'écran */
+let si = false, SB = new Map();
+const octets = t => { const b = atob(t), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new Blob([u]); };
+function preparerSI() { for (const t of SB.values()) t.b?.close?.(); SB = new Map(); si = false; presse('sib', false); const q = C.si; $('sib').hidden = !q; if (!q) return; for (const id in q.t) { const [x, y] = id.split('_').map(Number), a = xy(tLat(y, q.z), tLon(x, q.z)), b = xy(tLat(y + 1, q.z), tLon(x + 1, q.z)); SB.set(id, { r: [a[0], b[1], b[0], a[1]], b: null, en: false, vu: 0 }); } }
+let tourSI = 0;
+function dessinSI() {
+  if (!si) return; const me = ++tourSI; g.globalAlpha = C.si.o || 1; g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; let n = 0;
+  for (const [id, t] of SB) { const [a, b, d, e] = t.r, x = sx(a), y = sy(e), l = sx(d) - x, k = sy(b) - y; if (x > cw || y > ch || x + l < 0 || y + k < 0) continue; t.vu = me;
+    if (t.b) g.drawImage(t.b, x, y, l + .4, k + .4); else if (!t.en) { const m = SB; t.en = true; createImageBitmap(octets(C.si.t[id])).then(b => { t.en = false; if (m !== SB) return b.close?.(); t.b = b; dessiner(); }).catch(() => { }); } }
+  g.globalAlpha = 1; for (const t of SB.values()) if (t.b) n++; if (n > 300) for (const t of SB.values()) if (t.b && t.vu < me - 30) { t.b.close?.(); t.b = null; }
+}
+/* la même image en une texture, posée sur le relief */
+async function photoSI3() {
+  if (!T || T.si || T.siC || !C.si) return; const moi3 = T, S3 = SB, R4 = [...S3.values()].map(t => t.r); T.siC = true; const a = Math.min(...R4.map(q => q[0])), b = Math.min(...R4.map(q => q[1])), d = Math.max(...R4.map(q => q[2])), e = Math.max(...R4.map(q => q[3])), w = d - a, h = e - b, k = Math.min(8, 4096 / Math.max(w, h), Math.sqrt(1.1e7 / w / h)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k)); const q = c.getContext('2d'); q.imageSmoothingQuality = 'high';
+  for (const [id, t] of S3) { let m = t.b; try { m = m || await createImageBitmap(octets(C.si.t[id])); } catch (x) { continue; } if (T !== moi3 || S3 !== SB) return; q.drawImage(m, (t.r[0] - a) * k, (e - t.r[3]) * k, (t.r[2] - t.r[0]) * k + .3, (t.r[3] - t.r[1]) * k + .3); if (m !== t.b) m.close?.(); }
+  const { G } = T; T.si = texture(2, () => { G.pixelStorei(G.UNPACK_FLIP_Y_WEBGL, true); G.pixelStorei(G.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true); G.texImage2D(G.TEXTURE_2D, 0, G.RGBA, G.RGBA, G.UNSIGNED_BYTE, c); G.pixelStorei(G.UNPACK_FLIP_Y_WEBGL, false); G.pixelStorei(G.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); G.generateMipmap(G.TEXTURE_2D); }, G.LINEAR_MIPMAP_LINEAR, G.LINEAR); T.sb = [a - T.mx, b - T.my, w, h]; c.width = c.height = 1; dessiner();
+}
+function ouvrir(k) {
+  vueId = k.id; mem.set('carto-vue', k.id);
+  K = k; C = k.carte; const b = atob(C.z), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); Z = new Int16Array(u.buffer);
+  let m = 0; for (let i = 0; i < Z.length; i++) if (Z[i] > m) m = Z[i]; fondM = m / 100;
+  C.lignes ||= C.iso.map(([l, f, p]) => { const o = []; let x = 0, y = 0, L = 0; for (let i = 0; i < p.length; i += 2) { x += p[i]; y += p[i + 1]; if (o.length) L += Math.hypot(p[i], p[i + 1]) / 10; o.push([x / 10, y / 10]); } return { l, z: l, r: !l, f, p: o, L }; });
+  niv = borne(parseFloat(mem.get('carto-niv-' + k.id)) || 0);
+  R = { st: C.st, mn: C.pal.mn, mx: C.pal.mx }; try { const q = JSON.parse(mem.get('carto-reg-' + k.id)); if (q && q.st > 0 && q.mx > q.mn) R = { st: q.st, mn: q.mn, mx: q.mx }; } catch (e) { } const av = !!(C.fonds && (C.fonds.a || C.fonds.b)); $('fds').hidden = !av; $('fdn').hidden = av; $('fa').disabled = !C.fonds?.a; $('fb').disabled = !C.fonds?.b; choixFond('z'); if (!fond) { fond = true; presse('fon', true); } dessinFond(); lignes(); preparerSI();
+  point = null; tuiles = new Map(); $('pt').hidden = true; menu(false); $('acc').hidden = true; $('vue').hidden = false; ph = true; presse('pho', true); $('cred').hidden = false; niveau(); taille(); tout(); haut(); chargerT(k); if (!suivi) localiser();
+}
+$('ret').onclick = () => { menu(false); mode3(false); liberer3(); arreter(); $('vue').hidden = true; $('acc').hidden = false; for (const t of tuiles.values()) if (t.src) URL.revokeObjectURL(t.src); tuiles.clear(); K = C = Z = img = null; info(''); lister(); };
+let imgS = null, baseN = null;
+function dessinFond() {
+  libereN(img); libereN(imgS); imgS = null;
+  const dec = niv / R.st, ori = Math.abs(R.st - C.st) < 1e-6 && Math.abs(dec - Math.round(dec)) < 1e-6;
+  if (!baseN || baseN.C !== C || baseN.FV !== FV || !FV && baseN.ori !== ori) { let A = null; if (!FV) { /* isobathes recalculées ici : même lissage qu'elles */ A = Float32Array.from(Z); const { W, H } = C; for (let n = 0; n < 2 && !ori; n++) { const B = A.slice(); for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const k = y * W + x; if (A[k] < 0) continue; let s = A[k] * 4, w = 4; if (A[k - 1] >= 0) { s += A[k - 1]; w++; } if (A[k + 1] >= 0) { s += A[k + 1]; w++; } if (A[k - W] >= 0) { s += A[k - W]; w++; } if (A[k + W] >= 0) { s += A[k + W]; w++; } B[k] = s / w; } A = B; } }
+    baseN = { C, FV, ori, b: nappeBase({ W: C.W, H: C.H, c: C.c, x0: C.x0, y0: C.y0, cov: k => Z[k] >= 0, val: k => FV ? (FV[k] > 250 ? NaN : FV[k]) : A[k] / 100, L: C.lignes.filter(q => q.r), ech: FV ? 1 : 200 }) };
+    baseN.z = FV && niv < 0 ? null : baseN.b; }
+  if (niv < 0) { if (FV && !baseN.z) baseN.z = nappeBase({ W: C.W, H: C.H, c: C.c, x0: C.x0, y0: C.y0, cov: k => Z[k] >= 0, val: k => Z[k] / 100, L: C.lignes.filter(q => q.r), ech: 200 }); imgS = nappe(FV ? baseN.z : baseN.b, v => v + niv < 0 ? [0, 0, 0] : null); }
+  img = nappe(baseN.b, FV ? v => teinteF(Math.round(v)) : v => v + niv < 0 ? null : teinte(v + niv + .001));
+}
+/* Isobathes. À l'intervalle d'origine, on garde celles de l'ordinateur ; sinon on les recalcule ici.
+   La grille est arrondie au centimètre : léger lissage, puis seuil au demi-centimètre, contre les marches d'escalier. */
+function lignes() {
+  const dec = niv / R.st; if (Math.abs(R.st - C.st) < 1e-6 && Math.abs(dec - Math.round(dec)) < 1e-6) { LI = niv ? C.lignes.map(q => q.r ? q : { ...q, l: Math.round((q.z + niv) * 1000) / 1000 }) : C.lignes; return; }
+  LI = C.lignes.filter(q => q.r); const { W, H, c, x0, y0 } = C; let A = Float32Array.from(Z);
+  for (let n = 0; n < 2; n++) { const B = A.slice(); for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const k = y * W + x; if (A[k] < 0) continue; let s = A[k] * 4, w = 4; if (A[k - 1] >= 0) { s += A[k - 1]; w++; } if (A[k + 1] >= 0) { s += A[k + 1]; w++; } if (A[k - W] >= 0) { s += A[k - W]; w++; } if (A[k + W] >= 0) { s += A[k + W]; w++; } B[k] = s / w; } A = B; }
+  const st = R.st * 100, nc = niv * 100, q0 = Math.floor(dec + 1e-6) + 1, nq = Math.min(q0 + 400, Math.ceil((fondM * 100 + nc) / st)), N = {}; for (let q = q0; q <= nq; q++) N[q] = { s: q * st - nc - .5, pt: new Map(), lk: new Map() };
+  const hz = (n, k, x, y) => { const id = 2 * k; if (!n.pt.has(id)) n.pt.set(id, [x0 + (x + (n.s - A[k]) / (A[k + 1] - A[k])) * c, y0 + y * c]); return id; }, vt = (n, k, x, y) => { const id = 2 * k + 1; if (!n.pt.has(id)) n.pt.set(id, [x0 + x * c, y0 + (y + (n.s - A[k]) / (A[k + W] - A[k])) * c]); return id; };
+  const aj = (m, a, b) => { const q = m.get(a); q ? q.push(b) : m.set(a, [b]); }, tr = (n, a, b) => { aj(n.lk, a, b); aj(n.lk, b, a); };
+  for (let y = 0; y < H - 1; y++) for (let x = 0; x < W - 1; x++) { const k = y * W + x, a = A[k], b = A[k + 1], d = A[k + W + 1], e = A[k + W]; if (a < 0 || b < 0 || d < 0 || e < 0) continue; const lo = Math.min(a, b, d, e), up = Math.max(a, b, d, e);
+    for (let q = Math.max(q0, Math.floor((lo + .5 + nc) / st)); q <= nq && q * st - nc - .5 <= up; q++) { const n = N[q], s = n.s, t = (a >= s) | (b >= s) << 1 | (d >= s) << 2 | (e >= s) << 3; if (!t || t === 15) continue; const B = () => hz(n, k, x, y), T1 = () => hz(n, k + W, x, y + 1), G1 = () => vt(n, k, x, y), D1 = () => vt(n, k + 1, x + 1, y);
+      if (t === 1 || t === 14) tr(n, G1(), B()); else if (t === 2 || t === 13) tr(n, B(), D1()); else if (t === 4 || t === 11) tr(n, D1(), T1()); else if (t === 8 || t === 7) tr(n, G1(), T1()); else if (t === 3 || t === 12) tr(n, G1(), D1()); else if (t === 6 || t === 9) tr(n, B(), T1()); else if (t === 5) { tr(n, G1(), T1()); tr(n, B(), D1()); } else { tr(n, G1(), B()); tr(n, D1(), T1()); } } }
+  for (let q = q0; q <= nq; q++) { const { pt, lk } = N[q], vu = new Set(), suit = i => { const o = [pt.get(i)]; vu.add(i); let c0 = i; for (; ;) { const n = lk.get(c0).find(v => !vu.has(v)); if (n === undefined) break; vu.add(n); o.push(pt.get(n)); c0 = n; } return [o, o.length > 2 && lk.get(c0).includes(i)]; };
+    const garde = (o, f) => { let L = 0; const p = [o[0]]; for (let i = 1; i < o.length; i++) { L += Math.hypot(o[i][0] - o[i - 1][0], o[i][1] - o[i - 1][1]); const u = p[p.length - 1]; if (i === o.length - 1 || Math.hypot(o[i][0] - u[0], o[i][1] - u[1]) > c * .9) p.push(o[i]); } if (L > 4 * c) LI.push({ l: Math.round(q * R.st * 1000) / 1000, z: q * R.st - niv, f: f ? 1 : 0, p, L }); };
+    for (const [i, v] of lk) if (v.length === 1 && !vu.has(i)) garde(suit(i)[0], false); for (const i of lk.keys()) if (!vu.has(i)) garde(...suit(i)); }
+}
+function taille() { const r = Math.min(3, devicePixelRatio || 1); cw = $('vue').clientWidth; ch = $('vue').clientHeight; cv.width = cw * r; cv.height = ch * r; dessiner(); }
+function tout() { const [a, b, d, e] = cadre(C); const hi = $('ins').offsetHeight + 34, lo = $('haut').offsetHeight + 12; V.s = Math.min((cw - 30) / (d - a + 10), Math.max(100, ch - hi - lo) / (e - b + 10)); V.x = (a + d) / 2; V.y = (b + e) / 2 - (lo - hi) / 2 / V.s; dessiner(); }
+let raf = 0; const dessiner = () => { if (!raf && C) raf = requestAnimationFrame(() => { raf = 0; if (C) trois && T ? rendre3() : rendre(); }); };
+function tuile(z, x, y) { const u = tURL(z, x, y); let t = tuiles.get(u); if (!t) { t = new Image(); tuiles.set(u, t); if (tuiles.size > 260) { const [k, v] = tuiles.entries().next().value; if (v.src) URL.revokeObjectURL(v.src); tuiles.delete(k); }
+    t.onload = () => { t.ok = 1; dessiner(); }; caches.open(TU).then(c => c.match(u)).then(r => r || (navigator.onLine ? fetch(u) : null)).then(async r => { if (r && r.ok) t.src = URL.createObjectURL(await r.blob()); }).catch(() => { }); } return t; }
+function photo() { const [n, w] = ll(wx(0), wy(0)), [s, e] = ll(wx(cw), wy(ch)); let z = Math.max(12, Math.min(18, Math.ceil(Math.log2(156543.034 * Math.cos((n + s) / 2 * D) * V.s * 1.5) - .3)));
+  const nb = z => (Math.floor(tX(e, z)) - Math.floor(tX(w, z)) + 1) * (Math.floor(tY(s, z)) - Math.floor(tY(n, z)) + 1); while (z > 12 && nb(z) > 70) z--; if (nb(z) > 150) return;
+  for (const q of z > 14 ? [z - 2, z] : [z]) for (let x = Math.floor(tX(w, q)); x <= tX(e, q); x++) for (let y = Math.floor(tY(n, q)); y <= tY(s, q); y++) { const t = tuile(q, x, y); if (!t.ok) continue; const a = xy(tLat(y, q), tLon(x, q)), b = xy(tLat(y + 1, q), tLon(x + 1, q)), X = sx(a[0]), Y = sy(a[1]); g.drawImage(t, X, Y, sx(b[0]) - X + .6, sy(b[1]) - Y + .6); } }
+/* bateau vu de dessus, proue vers le haut avant rotation */
+function bateau2(a, b, cap, vieux) {
+  const co = vieux ? '#6b6b6b' : '#a80f68', coque = k => { g.beginPath(); g.moveTo(0, -25 * k); g.bezierCurveTo(6 * k, -18 * k, 10.5 * k, -9 * k, 10.5 * k, 2 * k); g.lineTo(9 * k, 19 * k); g.quadraticCurveTo(0, 21 * k, -9 * k, 19 * k); g.lineTo(-10.5 * k, 2 * k); g.bezierCurveTo(-10.5 * k, -9 * k, -6 * k, -18 * k, 0, -25 * k); g.closePath(); };
+  g.save(); g.translate(a, b); g.rotate(cap * D); g.lineJoin = 'round';
+  g.fillStyle = '#1c2430'; g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.rect(-3.5, 18, 7, 9); g.stroke(); g.fill();
+  g.shadowColor = '#000a'; g.shadowBlur = 6; coque(1); g.lineWidth = 5; g.stroke(); g.shadowColor = 'transparent'; g.fillStyle = co; g.fill();
+  g.save(); g.translate(0, 2); coque(.68); g.fillStyle = '#fff3d6'; g.fill(); g.restore();
+  g.fillStyle = co; g.fillRect(-6.4, 8, 12.8, 3); g.fillStyle = '#06203f'; g.beginPath(); g.moveTo(-6, -2); g.quadraticCurveTo(0, -7, 6, -2); g.lineTo(5.4, 1.5); g.quadraticCurveTo(0, -2.5, -5.4, 1.5); g.closePath(); g.fill(); g.restore();
+}
+function rendre() {
+  const r = cv.width / cw; g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, cw, ch); g.imageSmoothingEnabled = true; if (ph) photo();
+  if (fond) { g.globalAlpha = ph ? (C.op ?? (FV ? .8 : .55)) : 1; if (!poseNappe(img, r, false, 150)) dessiner(); g.globalAlpha = 1; }
+  dessinSI();
+  if (fond && imgS) { g.globalAlpha = Math.max(.62, C.op ?? 0); if (!poseNappe(imgS, r, false, 110)) dessiner(); g.globalAlpha = 1; }
+  dessinB();
+  g.lineJoin = 'round'; const trace = q => { g.beginPath(); q.p.forEach((p, i) => i ? g.lineTo(sx(p[0]), sy(p[1])) : g.moveTo(sx(p[0]), sy(p[1]))); if (q.f) g.closePath(); };
+  for (const q of LI) { trace(q); const gros = Math.round(q.l / R.st) % 4 === 0; if (q.r) { g.strokeStyle = ph ? '#fff' : '#1c2430'; g.lineWidth = 2.5; } else if (q.l < 0) { g.strokeStyle = '#000'; g.lineWidth = gros ? 2 : 1.1; } else if (!q.l) { g.strokeStyle = '#06203f'; g.lineWidth = 4.5; g.stroke(); g.strokeStyle = '#7cf5ff'; g.lineWidth = 2.2; } else if (fond) { g.strokeStyle = 'rgba(6,32,63,.7)'; g.lineWidth = gros ? 1.5 : .7; } else { g.strokeStyle = 'rgba(0,0,0,.5)'; g.lineWidth = gros ? 5 : 3.6; g.stroke(); const t = teinte(q.l); g.strokeStyle = `rgb(${t.map(v => v | 0)})`; g.lineWidth = gros ? 3 : 1.8; } g.stroke(); }
+  g.font = '600 14px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; const pris = [];
+  for (const q of LI) if (!q.r && q.l > 0 && q.L * V.s > 150) { const p = q.p[q.p.length >> 1], a = sx(p[0]), b = sy(p[1]); if (a < 0 || b < $('ins').offsetHeight + 10 || a > cw || b > ch || pris.some(u => Math.hypot(u[0] - a, u[1] - b) < 52)) continue; pris.push([a, b]); const t = q.l.toLocaleString('fr-FR', { maximumFractionDigits: 2 }); g.lineWidth = 4; g.strokeStyle = '#eaf6fc'; g.strokeText(t, a, b); g.fillStyle = '#06203f'; g.fillText(t, a, b); }
+  if (point) { const a = sx(point[0]), b = sy(point[1]); g.strokeStyle = '#fff'; g.lineWidth = 5; for (let i = 0; i < 2; i++) { g.beginPath(); g.moveTo(a - 12, b); g.lineTo(a + 12, b); g.moveTo(a, b - 12); g.lineTo(a, b + 12); g.stroke(); g.strokeStyle = '#a80f68'; g.lineWidth = 2.5; } }
+  dessinT();
+  if (moi) { const a = sx(moi.x), b = sy(moi.y), vieux = Date.now() - moi.t > 25000, c = vieux ? '#6b6b6b' : '#a80f68'; g.fillStyle = vieux ? '#6b6b6b22' : '#a80f6822'; g.strokeStyle = c; g.lineWidth = 1.5; g.beginPath(); g.arc(a, b, Math.min(2000, Math.max(8, moi.p * V.s)), 0, 7); g.fill(); g.stroke();
+    cercleP(a, b, vieux); bateau2(a, b, capDoux(), vieux); }
+  let L = 10 ** Math.floor(Math.log10(110 / V.s)); for (const m of [5, 2]) if (L * m * V.s <= 120) { L *= m; break; }
+  const h = $('ins').offsetHeight + 20; g.strokeStyle = '#fff'; g.lineWidth = 5; for (let i = 0; i < 2; i++) { g.beginPath(); g.moveTo(14, h - 6); g.lineTo(14, h); g.lineTo(14 + L * V.s, h); g.lineTo(14 + L * V.s, h - 6); g.stroke(); g.strokeStyle = '#1c2430'; g.lineWidth = 2; } g.textAlign = 'left'; g.lineWidth = 4; g.strokeStyle = '#fff'; const t = L >= 1000 ? L / 1000 + ' km' : L + ' m'; g.strokeText(t, 14, h + 13); g.fillStyle = '#1c2430'; g.fillText(t, 14, h + 13);
+}
+/* profondeur interpolée ; null hors de la zone cartographiée */
+const profondeur = (x, y) => { const z = brut(x, y); return z == null ? null : Math.round((z + niv) * 1000) / 1000; };
+function brut(x, y) { const u = (x - C.x0) / C.c, v = (y - C.y0) / C.c, i = Math.floor(u), j = Math.floor(v); if (i < 0 || j < 0 || i >= C.W - 1 || j >= C.H - 1) return null; let s = 0, w = 0; for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const z = Z[(j + b) * C.W + i + a], p = (a ? u - i : 1 - u + i) * (b ? v - j : 1 - v + j); if (z >= 0) { s += z * p; w += p; } } return w < .5 ? null : s / w / 100; }
+const dist = d => d >= 1000 ? fr(d / 1000) + ' km' : Math.round(d) + ' m', CAPS = ['nord', 'nord-est', 'est', 'sud-est', 'sud', 'sud-ouest', 'ouest', 'nord-ouest'];
+function haut() {
+  if (!C) return; const z = moi && profondeur(moi.x, moi.y), vieux = moi && Date.now() - moi.t > 25000; $('prof').textContent = z != null && moi && !vieux ? (z < 0 ? 'À sec' : fr(z) + ' m') : '–';
+  if (moi) { const [a, b, d, e] = cadre(C), q = Math.hypot(Math.max(a - moi.x, 0, moi.x - d), Math.max(b - moi.y, 0, moi.y - e)); $('etat').textContent = vieux ? 'Position ancienne, GPS perdu.' : q > 0 ? `Vous êtes à ${dist(q)} de cette carte.` : (z == null ? 'Hors de la zone relevée, ' : (z < 0 ? 'Hors de l\'eau' : mesure(moi.x, moi.y) || 'Fond estimé') + ', ') + `GPS ± ${Math.round(moi.p)} m` + (moi.v > .3 ? `, ${fr(moi.v * 3.6)} km/h` : ''); }
+  if (point) { const z = profondeur(...point), [a, b] = ll(...point); let t = (z == null ? 'Hors de la zone relevée' : z < 0 ? `À sec, ${fr(-z)} m au-dessus de l'eau` : fr(z) + ' m'); const me = mesure(...point); if (me) t += ', ' + me.toLowerCase(); if (moi && !vieux) { const dx = point[0] - moi.x, dy = point[1] - moi.y; t += `, à ${dist(Math.hypot(dx, dy))} vers ${['le ', 'le ', 'l\'', 'le ', 'le ', 'le ', 'l\'', 'le '][Math.round((Math.atan2(dx, dy) / D + 360) / 45) % 8]}${CAPS[Math.round((Math.atan2(dx, dy) / D + 360) / 45) % 8]}`; } $('pt').textContent = `Point choisi : ${t}. ${a.toFixed(5)}, ${b.toFixed(5)}`; }
+}
+/* ---------- Traces : votre parcours, gardé dans le téléphone, carte par carte ----------
+   p = [latitude, longitude] ou null quand le GPS s'est interrompu ; enr = trace en cours
+   s = portée en mètres à chaque point (0 : désactivée) ; vb = bande balayée affichée */
+let baseT = null, TR = [], enr = null, vuT = 0, gardeT = 0;
+/* fuchsia, blanc, violet, noir, lavande : aucune n'est dans les couleurs de profondeur */
+const COULT = ['#ff2fd0', '#ffffff', '#8b2fff', '#141414', '#cdb8ff'];
+/* Portée : rayon balayé autour du bateau, en mètres */
+let porte = mem.get('carto-portee-on') === '1', porteM = parseFloat(mem.get('carto-portee')) || 20;
+const portee = () => porte ? porteM : 0, aBande = t => !!t.s && t.s.some(v => v > 0);
+const bdt = async (mode, f) => { baseT ||= new Promise((r, j) => { const q = indexedDB.open('carto-traces', 1); q.onupgradeneeded = () => q.result.createObjectStore('traces', { keyPath: 'id' }).createIndex('carte', 'carte'); q.onsuccess = () => r(q.result); q.onerror = () => { baseT = null; j(q.error); }; }); const t = (await baseT).transaction('traces', mode), q = f(t.objectStore('traces')); return new Promise((r, j) => { t.oncomplete = () => r(q.result); t.onerror = t.onabort = () => j(t.error || Error()); }); };
+const garderT = t => { if (t === enr) gardeT = Date.now(); return bdt('readwrite', o => o.put({ id: t.id, carte: t.carte, debut: t.debut, fin: t.fin, encours: t === enr, vis: t.vis, co: t.co, p: t.p, s: t.s, vb: t.vb !== false })).catch(() => { $('etat').textContent = 'La trace ne peut pas être enregistrée : vérifiez la place libre.'; }); };
+const metres = t => { let d = 0; for (let i = 1; i < t.X.length; i++) if (t.X[i] && t.X[i - 1]) d += Math.hypot(t.X[i][0] - t.X[i - 1][0], t.X[i][1] - t.X[i - 1][1]); return d; };
+async function chargerT(k) {
+  TR = []; enr = null; presse('tra', false); let l = []; try { l = await bdt('readonly', o => o.index('carte').getAll(k.id)); } catch (e) { } if (K !== k) return;
+  TR = l.sort((a, b) => a.debut - b.debut); for (const t of TR) { t.X = t.p.map(q => q && xy(...q)); t.s ||= t.p.map(() => 0); }
+  /* l'iPhone a fermé l'application pendant l'enregistrement : on reprend la même trace */
+  const t = TR.find(q => q.encours); if (t) { if (Date.now() - t.fin < 3600e3) { enr = t; vuT = 0; presse('tra', true); } else garderT(t); }
+  dessiner();
+}
+function noterT(la, lo, x, y, pr) {
+  if (!enr || pr > 30) return; const t = enr, d = t.X.at(-1), q = d ? Math.hypot(x - d[0], y - d[1]) : 1e9, trou = Date.now() - vuT > 20000 && q > 25; vuT = Date.now(); if (q < 3) return;
+  t.s.push(...(d && trou ? [0, portee()] : [portee()])); if (d && trou) { t.p.push(null); t.X.push(null); } t.p.push([+la.toFixed(6), +lo.toFixed(6)]); t.X.push([x, y]); t.fin = Date.now(); if (Date.now() - gardeT > 8000) garderT(t);
+}
+function finirT() { if (!enr) return; const t = enr; enr = null; presse('tra', false); if (t.X.length < 2) { TR = TR.filter(q => q !== t); bdt('readwrite', o => o.delete(t.id)).catch(() => { }); } else garderT(t); dessiner(); }
+function commencerT() { const m = Date.now(); if (suivi == null) localiser(); if (suivi == null) return; const u = new Set(TR.slice(-4).map(t => t.co)); enr = { id: m + '-' + Math.random().toString(36).slice(2, 8), carte: K.id, debut: m, fin: m, vis: true, co: [0, 1, 2, 3, 4].find(i => !u.has(i)) ?? 0, p: [], s: [], vb: true, X: [] }; TR.push(enr); vuT = m; gardeT = 0; presse('tra', true); if (moi && m - moi.t < 5000) noterT(...ll(moi.x, moi.y), moi.x, moi.y, moi.p); navigator.storage?.persist?.().catch(() => { }); dessiner(); }
+/* bande balayée, sous les isobathes. Toute la trace est peinte d'un bloc : les passages qui se croisent ne s'assombrissent pas */
+let calB = null;
+function dessinB() {
+  for (const t of TR) if (t.vis && t.vb !== false && (aBande(t) || t === enr && portee())) {
+    const r = cv.width / cw; calB ||= document.createElement('canvas'); if (calB.width !== cv.width || calB.height !== cv.height) { calB.width = cv.width; calB.height = cv.height; } const q = calB.getContext('2d'); q.setTransform(1, 0, 0, 1, 0, 0); q.clearRect(0, 0, calB.width, calB.height); q.setTransform(r, 0, 0, r, 0, 0); q.lineCap = q.lineJoin = 'round'; q.strokeStyle = q.fillStyle = COULT[t.co];
+    let a = null, m = 0, ouvert = false; const fin = () => { if (ouvert) { q.lineWidth = 2 * m * V.s; q.stroke(); } ouvert = false; }, va = (u, v, p, der) => { if (!p) { fin(); a = [u, v]; return; } if (!a) { q.beginPath(); q.arc(u, v, p * V.s, 0, 7); q.fill(); a = [u, v]; return; } if (ouvert && p === m && !der && Math.hypot(u - a[0], v - a[1]) < Math.max(1.5, p * V.s * .1)) return; if (!ouvert || p !== m) { fin(); q.beginPath(); q.moveTo(a[0], a[1]); ouvert = true; m = p; } q.lineTo(u, v); a = [u, v]; };
+    t.X.forEach((c, i) => { if (!c) { fin(); a = null; return; } va(sx(c[0]), sy(c[1]), t.s[i], !t.X[i + 1]); }); if (t === enr && moi && moi.p <= 30 && a && portee()) va(sx(moi.x), sy(moi.y), portee(), true); fin();
+    g.globalAlpha = .45; g.drawImage(calB, 0, 0, cw, ch); g.globalAlpha = 1; }
+}
+/* cercle de portée autour du bateau, à l'échelle de la carte */
+function cercleP(a, b, vieux) { const m = portee(); if (!m) return; g.beginPath(); g.arc(a, b, m * V.s, 0, 7); g.strokeStyle = 'rgba(6,20,40,.85)'; g.lineWidth = 5; g.stroke(); g.strokeStyle = vieux ? '#c4c4c4' : '#fff'; g.lineWidth = 2.5; g.stroke(); }
+function dessinT() {
+  g.lineCap = 'round'; for (const t of TR) if (t.vis) { g.beginPath(); let a = null, n = 0; for (const [i, q] of t.X.entries()) { if (!q) { a = null; continue; } const u = sx(q[0]), v = sy(q[1]); if (!a) g.moveTo(u, v); else if (Math.hypot(u - a[0], v - a[1]) < 1.5 && t.X[i + 1]) continue; else g.lineTo(u, v); a = [u, v]; n++; }
+    if (t === enr && moi && moi.p <= 30 && a) g.lineTo(sx(moi.x), sy(moi.y)); if (!n) continue; g.strokeStyle = t.co === 3 ? '#fff' : 'rgba(6,20,40,.85)'; g.lineWidth = 6; g.stroke(); g.strokeStyle = COULT[t.co]; g.lineWidth = 3; g.stroke(); }
+}
+function listeT() {
+  const L = TR.slice().reverse(); $('tl').replaceChildren(...L.map(t => {
+    const r = el('div', null, 'tr'), b = bouton(null, () => { t.vis = !t.vis; b.setAttribute('aria-pressed', t.vis); garderT(t); dessiner(); }, 'tv'), i = el('i'), x = el('span'), mn = Math.round((t.fin - t.debut) / 60000), jr = new Date(t.debut).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+    i.style.background = COULT[t.co]; x.append(jr, el('small', (t === enr ? 'En cours, ' : '') + dist(metres(t)) + ', ' + (mn < 60 ? mn + ' min' : Math.floor(mn / 60) + ' h ' + String(mn % 60).padStart(2, '0')) + (aBande(t) ? ', portée ' + [...new Set(t.s.filter(v => v > 0))].slice(0, 3).map(nb).join(', ') + ' m' : ''))); b.append(i, x); b.setAttribute('aria-pressed', t.vis);
+    let sur = 0; const p = bouton(null, () => { if (!sur) { p.classList.add('sur'); p.textContent = 'Effacer ?'; sur = setTimeout(() => { sur = 0; p.classList.remove('sur'); p.replaceChildren($('tpo').content.cloneNode(true)); }, 4000); return; } clearTimeout(sur); TR = TR.filter(q => q !== t); bdt('readwrite', o => o.delete(t.id)).catch(() => { }); listeT(); dessiner(); }, 'tp');
+    p.append($('tpo').content.cloneNode(true)); p.setAttribute('aria-label', 'Effacer la trace du ' + jr); p.disabled = t === enr;
+    const z = bouton(null, () => { t.vb = t.vb === false; z.setAttribute('aria-pressed', t.vb); garderT(t); dessiner(); }, 'tb'); z.append($('tbo').content.cloneNode(true)); z.setAttribute('aria-pressed', t.vb !== false); z.setAttribute('aria-label', 'Zone balayée de la trace du ' + jr); if (!aBande(t)) z.style.visibility = 'hidden'; r.append(b, z, p); return r;
+  })); $('tvi').hidden = !!L.length;
+}
+$('tra').onclick = () => enr ? finirT() : commencerT();
+$('btr').onclick = () => { listeT(); $('trs').showModal(); $('trt').focus(); }; $('tfe').onclick = () => $('trs').close();
+document.addEventListener('visibilitychange', () => { if (document.hidden && enr) garderT(enr); });
+const presse = (i, v) => $(i).setAttribute('aria-pressed', v);
+let ancre = null, capB = null, capA = null;
+/* cap affiché : le bateau tourne en douceur vers son nouveau cap ; vers le nord tant qu'il n'a pas bougé */
+function capDoux() { if (capB == null) return 0; if (capA == null) capA = capB; const e = ((capB - capA + 540) % 360) - 180; if (Math.abs(e) < 1) capA = capB; else { capA = (capA + e * .16 + 360) % 360; dessiner(); } return capA; }
+function localiser() {
+  if (!navigator.geolocation) { $('etat').textContent = 'Ce téléphone ne donne pas sa position.'; return; } $('etat').textContent = 'Recherche de votre position…';
+  const recu = p => { if (!C) return; const c = p.coords, [x, y] = xy(c.latitude, c.longitude); const vit = c.speed || 0;
+    /* cap : celui du GPS s'il avance franchement, sinon le chemin parcouru ; à l'arrêt, on garde le dernier */
+    if (!ancre) ancre = [x, y]; const dx = x - ancre[0], dy = y - ancre[1];
+    if (vit > .8 && c.heading != null && isFinite(c.heading)) { capB = c.heading; ancre = [x, y]; } else if (c.accuracy < 40 && Math.hypot(dx, dy) > Math.max(6, c.accuracy)) { capB = (Math.atan2(dx, dy) / D + 360) % 360; ancre = [x, y]; }
+    moi = { x, y, p: c.accuracy, v: vit, t: Date.now() }; noterT(c.latitude, c.longitude, x, y, c.accuracy); if (suivre) { V.x = x; V.y = y; if (T) { O.x = x - T.mx; O.y = y - T.my; } } haut(); dessiner(); };
+  suivi = navigator.geolocation.watchPosition(recu,
+    e => { if (!C) return; $('etat').textContent = e.code === 1 ? 'Position refusée. Autorisez-la dans Réglages, puis rouvrez la carte.' : moi ? 'Position ancienne, GPS perdu.' : 'Position introuvable pour l\'instant.'; if (e.code === 1) arreter(); }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 30000 });
+  /* à l'arrêt, le téléphone peut cesser d'envoyer la position : on la redemande */
+  horl = setInterval(() => { if (!document.hidden && (!moi || Date.now() - moi.t > 8000)) navigator.geolocation.getCurrentPosition(p => { if (suivi != null) recu(p); }, () => { }, { enableHighAccuracy: true, maximumAge: 0, timeout: 12000 }); haut(); dessiner(); }, 5000); eveil();
+}
+function arreter() { finirT(); if (suivi != null) navigator.geolocation.clearWatch(suivi); clearInterval(horl); suivi = null; suivre = false; moi = ancre = capB = capA = null; presse('gps', false); veille?.release().catch(() => { }); veille = null; $('prof').textContent = '–'; }
+async function eveil() { try { if (suivi != null && !document.hidden) veille = await navigator.wakeLock?.request('screen'); } catch (e) { } }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && suivi != null) eveil(); });
+$('gps').onclick = () => { if (suivi == null) localiser(); suivre = true; presse('gps', true); if (!moi && suivi != null) $('etat').textContent = 'Recherche de votre position…'; if (moi) { V.x = moi.x; V.y = moi.y; if (V.s < 1) V.s = 1.5; if (T) { O.x = moi.x - T.mx; O.y = moi.y - T.my; if (trois) O.d = Math.min(O.d, .8); } dessiner(); } };
+$('pho').onclick = () => { ph = !ph; presse('pho', ph); $('cred').hidden = !ph; if (ph && trois) photo3(); dessiner(); }; $('fon').onclick = () => { fond = !fond; presse('fon', fond); dessiner(); };
+$('sib').onclick = () => { si = !si; presse('sib', si); if (si && trois) photoSI3(); dessiner(); };
+$('cad').onclick = () => { suivre = false; presse('gps', false); trois ? accueil3() : tout(); };
+const borne = v => Math.max(-Math.floor(fondM * 10) / 10, Math.min(20, Math.round(v * 10) / 10)) || 0;
+let attN = 0;
+/* le chiffre change tout de suite ; la carte suit dès que l'on s'arrête de taper */
+function niveau(d = 0) { niv = borne(niv + d); if (d) { mem.set('carto-niv-' + K.id, niv || null); clearTimeout(attN); const k = K; attN = setTimeout(() => { if (K !== k) return; dessinFond(); lignes(); if (T) T.former(); haut(); dessiner(); }, 300); } $('nv').textContent = $('nv2').textContent = (niv > 0 ? '+' : niv < 0 ? '−' : '') + fr(Math.abs(niv)) + ' m'; haut(); }
+/* menu et fenêtres */
+const menu = v => { $('menu').hidden = !v; $('mb').setAttribute('aria-expanded', v); $('mb').setAttribute('aria-label', v ? 'Fermer le menu' : 'Menu de la carte'); };
+$('mb').onclick = () => menu($('menu').hidden); $('menu').addEventListener('click', e => { if (e.target.closest('button')) menu(false); });
+$('bniv').onclick = () => $('niv').showModal(); $('nfe').onclick = () => $('niv').close(); for (const d of ['niv', 'reg', 'trs']) $(d).addEventListener('click', e => { if (e.target === $(d)) $(d).close(); });
+const nb = v => v.toLocaleString('fr-FR', { maximumFractionDigits: 2, useGrouping: false }), lu = i => { const t = $(i).value.trim().replace(',', '.'); return /^\d+(\.\d*)?$|^\.\d+$/.test(t) ? parseFloat(t) : NaN; };
+const remplir = q => { $('rst').value = nb(q.st); $('rmn').value = nb(q.mn); $('rmx').value = nb(q.mx); $('rerr').hidden = true; };
+$('breg').onclick = () => { remplir(R); $('rel').hidden = $('reau').hidden = !trois; $('eau').checked = eau; $('por').checked = porte; $('pom').value = nb(porteM); $('reg').showModal(); /* le titre prend la main, pas le premier champ : sinon le clavier s'ouvre */ $('regt').focus(); }; $('rfe').onclick = () => $('reg').close(); $('rde').onclick = () => remplir({ st: C.st, mn: C.pal.mn, mx: C.pal.mx });
+$('rf').oninput = e => { if (e.target.id !== 'ex' && e.target.id !== 'eau') $('rerr').hidden = true; };
+/* la portée agit tout de suite, sans « Appliquer » */
+const bonneP = v => v >= 1 && v <= 500, avisP = () => { $('rerr').textContent = 'La portée doit être comprise entre 1 et 500 m.'; $('rerr').hidden = false; };
+$('por').onchange = () => { porte = $('por').checked; mem.set('carto-portee-on', porte ? '1' : null); dessiner(); };
+$('pom').addEventListener('input', () => { const v = lu('pom'); if (!bonneP(v)) return; porteM = v; mem.set('carto-portee', v); dessiner(); }); $('pom').onchange = () => { if (!bonneP(lu('pom'))) avisP(); };
+function refaire(neuf) { setTimeout(() => { if (!C) return; dessinFond(); if (neuf) lignes(); if (T) { const v = trois; liberer3(); if (v) { try { preparer3(); if (ph) photo3(); if (si) photoSI3(); } catch (x) { liberer3(); mode3(false); } } } haut(); if (!moi) $('etat').textContent = ''; dessiner(); }, 40); }
+for (const q of ['z', 'a', 'b']) $('f' + q).onclick = () => { if (q === FD && fond) return; if (!fond) { fond = true; presse('fon', true); } choixFond(q); $('etat').textContent = 'Calcul de la carte…'; refaire(false); };
+$('rf').onsubmit = e => {
+  e.preventDefault(); const q = { st: lu('rst'), mn: lu('rmn'), mx: lu('rmx') }, mini = Math.max(.05, Math.ceil((fondM + Math.max(0, niv)) / 150 * 20) / 20), dire = t => { $('rerr').textContent = t; $('rerr').hidden = false; };
+  if (!(q.st >= mini && q.st <= 50)) return dire(`L'intervalle doit être compris entre ${nb(mini)} et 50 m.`); if (!(q.mn >= 0) || !(q.mx > q.mn)) return dire('La profondeur maximale des couleurs doit dépasser la minimale.');
+  if (!bonneP(lu('pom'))) return avisP(); if (q.st === R.st && q.mn === R.mn && q.mx === R.mx) return $('reg').close();
+  $('reg').close(); const neuf = q.st !== R.st, o = C.st === q.st && C.pal.mn === q.mn && C.pal.mx === q.mx; R = q; mem.set('carto-reg-' + K.id, o ? null : JSON.stringify(q)); $('etat').textContent = 'Calcul de la carte…';
+  refaire(neuf);
+}; $('nm').onclick = () => niveau(-.1); $('np').onclick = () => niveau(.1);
+/* ---------- Vue 3D (WebGL 2) ---------- */
+let trois = false, T = null, jet = 0, eau = mem.get('carto-eau') === '1'; const O = { yaw: -.5, pit: .8, d: 1.9, x: 0, y: 0, ex: 4 };
+const mul = (a, b) => { const o = new Float32Array(16); for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) for (let k = 0; k < 4; k++) o[j * 4 + i] += a[k * 4 + i] * b[j * 4 + k]; return o; };
+/* petit bateau : longueur 1, proue vers +y, z vers le haut ; l'ombrage est déjà dans les couleurs */
+function bateau3(co) {
+  const o = [], L = [-.45, -.5, .74], tri = (a, b, c, k) => { const u = b.map((v, i) => v - a[i]), v = c.map((q, i) => q - a[i]), n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n) || 1, s = .72 + .42 * Math.abs((n[0] * L[0] + n[1] * L[1] + n[2] * L[2]) / l); for (const p of [a, b, c]) o.push(p[0], p[1], -p[2], 0, 0, ...k.map(q => Math.min(1, q / 255 * s))); };
+  const quad = (a, b, c, d, k) => { tri(a, b, c, k); tri(a, c, d, k); }, bl = [255, 255, 255], cr = [250, 232, 196], no = [40, 50, 66], ma = [12, 48, 92];
+  const boite = (x, y, z, X, Y, Z, k) => { const p = (i, j, l) => [i ? X : x, j ? Y : y, l ? Z : z]; quad(p(0, 0, 1), p(1, 0, 1), p(1, 1, 1), p(0, 1, 1), k); quad(p(0, 0, 0), p(1, 0, 0), p(1, 0, 1), p(0, 0, 1), k); quad(p(0, 1, 0), p(1, 1, 0), p(1, 1, 1), p(0, 1, 1), k); quad(p(0, 0, 0), p(0, 1, 0), p(0, 1, 1), p(0, 0, 1), k); quad(p(1, 0, 0), p(1, 1, 0), p(1, 1, 1), p(1, 0, 1), k); };
+  const N = 14, S = []; for (let i = 0; i <= N; i++) { const t = i / N, y = -.5 + t, w = .2 * (t < .4 ? .9 + t * .25 : Math.sqrt(Math.max(0, 1 - ((t - .4) / .6) ** 2.3))), z = .17 + .1 * t ** 3, yi = -.44 + t * .84; S.push({ g: [w, y, z], b: [w * .66, y - .05 * t * t, -.03 + .1 * t ** 4], r: [w * .74, yi, z], f: [w * .7, yi, .07] }); }
+  const mi = p => [-p[0], p[1], p[2]];
+  for (let i = 0; i < N; i++) for (const m of [p => p, mi]) { const a = S[i], b = S[i + 1]; quad(m(a.b), m(b.b), m(b.g), m(a.g), co); quad(m(a.g), m(b.g), m(b.r), m(a.r), bl); quad(m(a.r), m(b.r), m(b.f), m(a.f), cr); quad(m(a.f), m(b.f), [0, b.f[1], .07], [0, a.f[1], .07], cr); }
+  const a = S[0]; quad(a.b, a.g, mi(a.g), mi(a.b), co); quad(a.g, a.r, mi(a.r), mi(a.g), bl); quad(a.r, a.f, mi(a.f), mi(a.r), cr);
+  boite(-.13, -.26, .07, .13, -.17, .14, co); boite(-.1, .02, .07, .1, .12, .23, bl); boite(-.1, .1, .23, .1, .125, .31, ma); boite(-.045, -.6, .02, .045, -.48, .27, no); return new Float32Array(o);
+}
+/* forme de l'eau d'après les contours : lacs, îles, et bande de terre le long des berges ouvertes */
+function formeEau(W, H, c, x0, y0, cov, L) {
+  const eau = (x, y) => { const i = Math.round((x - x0) / c), j = Math.round((y - y0) / c); return i >= 0 && j >= 0 && i < W && j < H && cov(j * W + i) ? 1 : 0; };
+  /* de quel côté du trait est l'eau : +1 à gauche, -1 à droite */
+  const cote = l => { const n = l.p.length, m = l.f ? n : n - 1, pas = Math.max(1, Math.floor(m / 500)); let v = 0; for (let i = 0; i < m; i += pas) { const a = l.p[i], b = l.p[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], g = Math.hypot(dx, dy); if (!g) continue; const x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2, u = -dy / g * 1.8 * c, t = dx / g * 1.8 * c; v += (eau(x + u, y + t) - eau(x - u, y - t)) * Math.min(g, 5 * c); } return Math.sign(v); };
+  const lacs = [], iles = [], bords = [];
+  for (const l of L) { if (l.p.length < 2) continue; const v = cote(l); if (!l.f) { if (v) bords.push([l, v]); continue; } let a = 0; l.p.forEach((p, i) => { const b = l.p[(i + 1) % l.p.length]; a += p[0] * b[1] - p[1] * b[0]; }); (v * Math.sign(a) >= 0 ? lacs : iles).push(l); }
+  const trace = l => { const q = new Path2D(); l.p.forEach((p, i) => i ? q.lineTo(p[0], p[1]) : q.moveTo(p[0], p[1])); q.closePath(); return q; }, B = new Path2D(), A = new Path2D(); lacs.forEach(l => A.addPath(trace(l)));
+  for (const [l, v] of bords) { const n = l.p.length, no = l.p.map((_, i) => { const a = l.p[Math.max(0, i - 1)], b = l.p[Math.min(n - 1, i + 1)], g = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[1] - a[1]) / g * v, -(b[0] - a[0]) / g * v]; }); for (let i = 0; i + 1 < n; i++) { const a = l.p[i], b = l.p[i + 1], g = no[i], t = no[i + 1], o = 3.2 * c; B.moveTo(a[0], a[1]); B.lineTo(b[0], b[1]); B.lineTo(b[0] + t[0] * o, b[1] + t[1] * o); B.lineTo(a[0] + g[0] * o, a[1] + g[1] * o); B.closePath(); } }
+  return { lac: lacs.length && !bords.length ? A : null, iles: iles.map(trace), terre: bords.length ? B : null };
+}
+function decoupe(q, S) { if (S.lac) { q.globalCompositeOperation = 'destination-in'; q.fill(S.lac); } q.globalCompositeOperation = 'destination-out'; for (const l of S.iles) q.fill(l); if (S.terre) q.fill(S.terre); q.globalCompositeOperation = 'source-over'; }
+/* ---------- Couleurs de la carte à plat ----------
+   Dessinées par petites images fines, calculées à la demande : les couleurs suivent les isobathes, et s'arrêtent sur le trait de rive.
+   b : W, H, c, x0, y0, F (valeurs, NaN hors du relevé), S (forme de l'eau), ech (valeurs par unité dans la table des couleurs) */
+function nappeBase({ W, H, c, x0, y0, cov, val, L, ech }) {
+  const F = new Float32Array(W * H); for (let k = 0; k < W * H; k++) F[k] = cov(k) ? val(k) : NaN;
+  /* le long du trait de rive, valeurs prolongées de deux mailles pour remplir jusqu'au trait */
+  const pr = new Set(); for (const l of L) { const n = l.p.length; for (let i = 0; i < n - (l.f ? 0 : 1); i++) { const a = l.p[i], b = l.p[(i + 1) % n], m = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / c * 1.5)); for (let t = 0; t <= m; t++) pr.add(Math.round((a[1] + (b[1] - a[1]) * t / m - y0) / c) * 65536 + Math.round((a[0] + (b[0] - a[0]) * t / m - x0) / c)); } }
+  const aj = new Map(); for (const q of pr) { const i0 = q % 65536, j0 = Math.floor(q / 65536); for (let j = j0 - 1; j <= j0 + 1; j++) for (let i = i0 - 1; i <= i0 + 1; i++) { if (i < 0 || j < 0 || i >= W || j >= H) continue; const k = j * W + i; if (cov(k) || aj.has(k)) continue; let d = 1e9, v = NaN; for (let y = Math.max(0, j - 2); y <= Math.min(H - 1, j + 2); y++) for (let x = Math.max(0, i - 2); x <= Math.min(W - 1, i + 2); x++) { const o = F[y * W + x], e = (x - i) ** 2 + (y - j) ** 2; if (o === o && e < d) { d = e; v = o; } } if (v === v) aj.set(k, v); } }
+  for (const [k, v] of aj) F[k] = v;
+  const R = new Uint8Array(W * H); for (const q of pr) { const i = q % 65536, j = Math.floor(q / 65536); if (i < W && j >= 0 && j < H) R[j * W + i] = 1; }
+  return { W, H, c, x0, y0, F, R, S: formeEau(W, H, c, x0, y0, cov, L), ech };
+}
+const nappe = (b, col) => ({ b, col, T: new Map(), lut: [] });
+function libereN(n) { if (n) { for (const t of n.T.values()) t.width = t.height = 0; n.T.clear(); } }
+/* une image de 256 points : f points par maille, colonne tx, rangée ty */
+function carreau(n, f, tx, ty) {
+  const { W, H, c, x0, y0, F, R, S, ech } = n.b, m = 256 / f, k = document.createElement('canvas'); let rien = true, rive = false;
+  for (let y = Math.max(0, ty * m - 4); y < Math.min(H, (ty + 1) * m + 4) && (rien || !rive); y++) for (let x = Math.max(0, tx * m - 4), o = y * W + x; x < Math.min(W, (tx + 1) * m + 4); x++, o++) { if (F[o] === F[o]) rien = false; if (R[o]) rive = true; }
+  if (rien) { k.width = k.height = 1; k.vide = true; return k; } k.width = k.height = 256; const q = k.getContext('2d'), im = q.createImageData(256, 256), D8 = im.data, lut = n.lut; let plein = false;
+  for (let j = 0; j < 256; j++) { const v = (ty + 1) * m - .5 - (j + .5) / f, y = Math.floor(v), b = v - y, h0 = y >= 0 && y < H, h1 = y + 1 >= 0 && y + 1 < H; if (!h0 && !h1) continue;
+    for (let i = 0; i < 256; i++) { const u = tx * m + (i + .5) / f - .5, x = Math.floor(u), a = u - x, g0 = x >= 0 && x < W, g1 = x + 1 >= 0 && x + 1 < W; const A = h0 && g0 ? F[y * W + x] : NaN, B = h0 && g1 ? F[y * W + x + 1] : NaN, G = h1 && g0 ? F[(y + 1) * W + x] : NaN, E = h1 && g1 ? F[(y + 1) * W + x + 1] : NaN; let z = (A * (1 - a) + B * a) * (1 - b) + (G * (1 - a) + E * a) * b;
+      if (z !== z) { let s = 0, w = 0, p; if (A === A) { p = (1 - a) * (1 - b); s += A * p; w += p; } if (B === B) { p = a * (1 - b); s += B * p; w += p; } if (G === G) { p = (1 - a) * b; s += G * p; w += p; } if (E === E) { p = a * b; s += E * p; w += p; } if (w < .5) continue; z = s / w; }
+      const l = Math.round(z * ech); let t = lut[l]; if (t === undefined) lut[l] = t = n.col(l / ech) || null; if (!t) continue; const o = (j * 256 + i) * 4; D8[o] = t[0]; D8[o + 1] = t[1]; D8[o + 2] = t[2]; D8[o + 3] = 255; plein = true; } }
+  if (!plein) { k.width = k.height = 1; k.vide = true; return k; }
+  q.putImageData(im, 0, 0); if (!rive) return k; const e = f / c; q.setTransform(e, 0, 0, -e, (-x0 / c + .5 - tx * m) * f, ((ty + 1) * m + y0 / c - .5) * f); decoupe(q, S); return k;
+}
+/* pose les images visibles ; ce qui n'est pas prêt vient à l'image suivante, pour rester fluide. Rend faux s'il en manque */
+function poseNappe(n, r, tout, maxi) {
+  const { W, H, c, x0, y0 } = n.b, e = V.s * c * r; let f = 1; while (f < 32 && f < e * .8) f *= 2; const m = 256 / f, X = x => (x - x0) / c + .5, t0 = performance.now(), a0 = Math.max(0, Math.floor(X(wx(0)) / m)), a1 = Math.min(Math.ceil(W / m) - 1, Math.floor(X(wx(cw)) / m)), Y = y => (y - y0) / c + .5, b0 = Math.max(0, Math.floor(Y(wy(ch)) / m)), b1 = Math.min(Math.ceil(H / m) - 1, Math.floor(Y(wy(0)) / m)); let fini = true; g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'low';
+  const px = i => Math.round(sx(x0 + (i - .5) * c) * r) / r, py = j => Math.round(sy(y0 + (j - .5) * c) * r) / r;
+  for (let ty = b0; ty <= b1; ty++) for (let tx = a0; tx <= a1; tx++) { const id = f + '_' + tx + '_' + ty; let t = n.T.get(id); if (t) { n.T.delete(id); n.T.set(id, t); } else if (tout || performance.now() - t0 < 14) { n.T.set(id, t = carreau(n, f, tx, ty)); }
+    const x = px(tx * m), y = py((ty + 1) * m), w = px((tx + 1) * m) - x, h = py(ty * m) - y;
+    if (t) { if (!t.vide) g.drawImage(t, x, y, w, h); continue; }
+    fini = false; for (let q = 2; f / q >= 1; q *= 2) { const s = n.T.get(f / q + '_' + Math.floor(tx / q) + '_' + Math.floor(ty / q)); if (!s) continue; if (!s.vide) g.drawImage(s, (tx % q) * 256 / q, (q - 1 - ty % q) * 256 / q, 256 / q, 256 / q, x, y, w, h); break; } }
+  for (const [i, t] of n.T) { if (n.T.size <= maxi) break; t.width = t.height = 0; n.T.delete(i); }
+  return fini;
+}
+/* ---------- Bord de l'eau en 3D ----------
+   La grille est faite de carrés, la rive est un trait : on dessine un masque fin qui suit le trait exactement. 255 = eau.
+   cov(k) : maille relevée ; L : contours {p, f fermé}. */
+function masqueRive(W, H, c, x0, y0, cov, L, maxi) {
+  const ma = 4 * c, X0 = x0 - c / 2 - ma, Y0 = y0 - c / 2 - ma, w = W * c + 2 * ma, h = H * c + 2 * ma, s = Math.min(maxi / Math.max(w, h), 4 / c), mw = Math.max(1, Math.round(w * s)), mh = Math.max(1, Math.round(h * s)), k = document.createElement('canvas'), q = k.getContext('2d', { willReadFrequently: true });
+  const e = document.createElement('canvas'); e.width = W; e.height = H; const eq = e.getContext('2d'), d = eq.createImageData(W, H); for (let i = 0; i < W * H; i++) if (cov(i)) d.data[i * 4 + 3] = 255; eq.putImageData(d, 0, 0);
+  k.width = mw; k.height = mh; q.setTransform(mw / w, 0, 0, mh / h, 0, 0); q.translate(-X0, -Y0); q.imageSmoothingEnabled = false;
+  for (const [a, b] of [[0, 0], [1.5, 0], [-1.5, 0], [0, 1.5], [0, -1.5], [1.1, 1.1], [1.1, -1.1], [-1.1, 1.1], [-1.1, -1.1]]) q.drawImage(e, x0 - c / 2 + a * c, y0 - c / 2 + b * c, W * c, H * c);
+  decoupe(q, formeEau(W, H, c, x0, y0, cov, L));
+  const m = new Uint8Array(mw * mh); for (let y = 0; y < mh; y += 256) { const t = Math.min(256, mh - y), r = q.getImageData(0, y, mw, t).data; for (let i = 0, o = y * mw; i < mw * t; i++) m[o + i] = r[i * 4 + 3]; } k.width = k.height = e.width = e.height = 1;
+  return { m, mw, mh, box: [X0, Y0, w, h] };
+}
+/* Fond prolongé de deux mailles sous la berge, puis adouci près du bord. z : profondeurs, NaN hors du relevé ; pris(x, y) : profondeur de la maille relevée la plus proche */
+function prolonge(z, W, H, pris) {
+  const n = W * H, V = [-1, 1, -W, W, -W - 1, -W + 1, W - 1, W + 1], bord = [], ex = [], ok = Uint8Array.from(z, v => v === v ? 1 : 0);
+  for (let t = 0; t < 2; t++) { const l = []; for (let k = 0; k < n; k++) { if (z[k] === z[k]) continue; const x = k % W, y = k / W | 0; let s = 0, m = 0; for (let j = Math.max(0, y - 1); j <= Math.min(H - 1, y + 1); j++) for (let i = Math.max(0, x - 1); i <= Math.min(W - 1, x + 1); i++) { const v = z[j * W + i]; if (v === v) { s += v; m++; } } if (m) l.push([k, t ? s / m : pris(x, y, s / m)]); } for (const [k, v] of l) { z[k] = v; ex.push(k); } }
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const k = y * W + x; if (ok[k] && V.some(d => !ok[k + d] || !ok[k + d] )) bord.push(k); } const b2 = new Set(bord); for (const k of bord) for (const d of V) if (ok[k + d]) b2.add(k + d); for (const k of ex) b2.add(k);
+  const B = [...b2]; for (let t = 0; t < 2; t++) { const v = B.map(k => { const x = k % W, y = k / W | 0; let s = z[k] * 2, m = 2; if (x) { const q = z[k - 1]; if (q === q) { s += q; m++; } } if (x < W - 1) { const q = z[k + 1]; if (q === q) { s += q; m++; } } if (y) { const q = z[k - W]; if (q === q) { s += q; m++; } } if (y < H - 1) { const q = z[k + W]; if (q === q) { s += q; m++; } } return s / m; }); B.forEach((k, i) => { z[k] = v[i]; }); }
+  return ex;
+}
+/* profondeur du maillage en un point (en mailles) */
+function zAu(z, W, H, u, v) { const i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j; let s = 0, w = 0; for (const [x, y, p] of [[i, j, (1 - a) * (1 - b)], [i + 1, j, a * (1 - b)], [i, j + 1, (1 - a) * b], [i + 1, j + 1, a * b]]) { if (x < 0 || y < 0 || x >= W || y >= H) continue; const q = z[y * W + x]; if (q === q) { s += q * p; w += p; } } return w > .05 ? s / w : 0; }
+/* petite paroi entre le trait de rive et le fond ; au pied d'un barrage, c'est un vrai mur */
+function jupe(L, fond3, pas, mx, my, teint) { const o = []; for (const l of L) for (let i = 0; i < l.p.length - (l.f ? 0 : 1); i++) { const a = l.p[i], b = l.p[(i + 1) % l.p.length], g = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!g) continue; const n = Math.min(400, Math.ceil(g / pas)), om = .8 + .2 * Math.abs((b[1] - a[1]) * .75 + (b[0] - a[0]) * .66) / g; let p = null;
+  for (let t = 0; t <= n; t++) { const x = a[0] + (b[0] - a[0]) * t / n, y = a[1] + (b[1] - a[1]) * t / n, z = Math.max(0, fond3(x, y)), q = [x - mx, y - my, z]; if (p && (z > .01 || p[2] > .01)) { const m = Math.max(1, Math.min(12, Math.ceil(Math.max(z, p[2]) / .5))); for (let e = 0; e < m; e++) { const V = (r, f) => { const h = r[2] * f; return [r[0], r[1], h, 0, 0, ...teint(h).map(v => v / 255 * om)]; }, A = V(p, e / m), B = V(q, e / m), C = V(q, (e + 1) / m), D2 = V(p, (e + 1) / m); o.push(...A, ...B, ...C, ...A, ...C, ...D2); } } p = q; } } return new Float32Array(o); }
+function preparer3() {
+  let c = $('c3'); if (T === null && c.dataset.perdu) { const n = c.cloneNode(); delete n.dataset.perdu; c.replaceWith(n); c = n; }
+  const G = c.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true }); if (!G) return false;
+  if (!c.dataset.suivi) { c.dataset.suivi = 1; c.addEventListener('webglcontextlost', e => { e.preventDefault(); c.dataset.perdu = 1; delete c.dataset.suivi; T = null; if (trois) mode3(false); }); }
+  /* au plus 220 000 points : on saute des mailles si la carte est plus fine */
+  let n = 0; for (let i = 0; i < Z.length; i++) if (Z[i] >= 0) n++; const p = Math.max(1, Math.ceil(Math.sqrt(n / 220000))), W = Math.floor((C.W - 1) / p) + 1, H = Math.floor((C.H - 1) / p) + 1, pas = C.c * p, zs = new Float32Array(W * H), pres = new Map();
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = Z[y * p * C.W + x * p]; zs[y * W + x] = v < 0 ? NaN : v / 100; }
+  /* maille relevée la plus proche, dans la grille complète */
+  const proche = (x, y) => { let b = 1e9, o = -1; for (let j = Math.max(0, y * p - 2 * p); j <= Math.min(C.H - 1, y * p + 2 * p); j++) for (let i = Math.max(0, x * p - 2 * p); i <= Math.min(C.W - 1, x * p + 2 * p); i++) if (Z[j * C.W + i] >= 0) { const d = (i - x * p) ** 2 + (j - y * p) ** 2; if (d < b) { b = d; o = j * C.W + i; } } return o; };
+  for (const k of prolonge(zs, W, H, (x, y, m) => { const o = proche(x, y); return o < 0 ? m : Z[o] / 100; })) { let o = proche(k % W, k / W | 0); if (o < 0) for (const d of [-1, 1, -W, W, -W - 1, -W + 1, W - 1, W + 1]) if (pres.has(k + d)) { o = pres.get(k + d); break; } pres.set(k, Math.max(0, o)); }
+  const z = (x, y) => zs[y * W + x], RV = LI.filter(q => q.r);
+  const mx = C.x0 + (C.W - 1) * C.c / 2, my = C.y0 + (C.H - 1) * C.c / 2, N = new Int32Array(W * H).fill(-1), A = [], I = [], IX = []; let hi = .1, k = 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const v = z(x, y); if (v !== v) continue; N[y * W + x] = k++; hi = Math.max(hi, v); const g = (a, b, c2, d) => a < 0 || b < 0 || c2 >= W || d >= H || z(a, b) !== z(a, b) || z(c2, d) !== z(c2, d) ? 0 : (z(c2, d) - z(a, b)) / 2 / pas, ix = pres.get(y * W + x) ?? y * p * C.W + x * p; IX.push(ix); A.push(C.x0 + x * pas - mx, C.y0 + y * pas - my, v, g(x - 1, y, x + 1, y), g(x, y - 1, x, y + 1), 0, 0, 0); }
+  for (let y = 0; y < H - 1; y++) for (let x = 0; x < W - 1; x++) { const a = N[y * W + x], b = N[y * W + x + 1], c2 = N[(y + 1) * W + x], d = N[(y + 1) * W + x + 1]; if (a >= 0 && b >= 0 && c2 >= 0) I.push(a, b, c2); if (b >= 0 && c2 >= 0 && d >= 0) I.push(b, d, c2); if (d < 0 || a < 0) continue; if (b < 0 && c2 >= 0) I.push(a, d, c2); if (c2 < 0 && b >= 0) I.push(a, b, d); }
+  const sh = (t, q) => { const o = G.createShader(t); G.shaderSource(o, q); G.compileShader(o); if (!G.getShaderParameter(o, G.COMPILE_STATUS)) throw Error(G.getShaderInfoLog(o)); return o; }, pr = G.createProgram();
+  G.attachShader(pr, sh(G.VERTEX_SHADER, `#version 300 es
+layout(location=0) in vec3 p;layout(location=1) in vec2 n;layout(location=2) in vec3 c;uniform mat4 m;uniform float ex;uniform vec2 hz;out vec3 vc;out float vl,vz;out vec2 vp;
+void main(){vec3 N=normalize(vec3(n*ex,1.));vl=.5+.62*max(0.,dot(N,normalize(vec3(-.55,.6,.75))));vc=c;vp=p.xy;vz=p.z;gl_Position=m*vec4(p.xy,(hz.y-p.z*hz.x)*ex,1.);}`));
+  G.attachShader(pr, sh(G.FRAGMENT_SHADER, `#version 300 es
+precision highp float;in vec3 vc;in float vl,vz;in vec2 vp;uniform vec4 u,box,mbox,bsi;uniform int mode;uniform float part,psi,sec,clip;uniform vec3 por;uniform sampler2D tph,tmk,tsi;out vec4 o;
+/* couleur au point près : profondeur lue dans la grille complète (tz), puis bande entre deux isobathes (tpal). pal : 0 couleur du maillage, 1 d'après la hauteur, 2 d'après la grille */
+uniform int pal;uniform vec4 lico;uniform float nv,st;uniform vec3 gz;uniform sampler2D tpal;uniform highp sampler2D tz;
+/* isobathes tracées sur le fond même, à la limite des couleurs, épaisseur constante à l'écran ; elles s'effacent quand elles se touchent */
+vec3 iso(vec3 b,float z){float d=(z+nv)/st+.012,w=max(fwidth(d),1e-5),e=abs(fract(d+.5)-.5)/w,a=(1.-smoothstep(.45,1.25,e))*(1.-smoothstep(.35,.9,w));return d>.5?mix(b,lico.rgb,a*lico.a):b;}
+float prof(float z){vec2 g=(vp-gz.xy)/gz.z;ivec2 i=ivec2(floor(g)),n=textureSize(tz,0);if(i.x<0||i.y<0||i.x>n.x-2||i.y>n.y-2)return z;vec2 f=g-vec2(i);float a=texelFetch(tz,i,0).r,b=texelFetch(tz,i+ivec2(1,0),0).r,c=texelFetch(tz,i+ivec2(0,1),0).r,d=texelFetch(tz,i+ivec2(1,1),0).r;if(min(min(a,b),min(c,d))<-50.)return z;return mix(mix(a,b,f.x),mix(c,d,f.x),f.y);}
+void main(){vec4 q=u;vec2 km=(vp-mbox.xy)/mbox.zw;float me=km.x>0.&&km.y>0.&&km.x<1.&&km.y<1.?texture(tmk,km).r:0.;if(clip>.5&&me<.5)discard;if(mode==0){vec3 co=vc;float zz=vz;if(pal==2)zz=prof(vz);if(pal>0)co=texelFetch(tpal,ivec2(min(int(floor(max(zz+nv,0.)/st+.012)),textureSize(tpal,0).x-1),0),0).rgb;vec3 b=co;if(part<0.)b=vec3(.8,.74,.59);else if(part<.995){vec4 f=texture(tph,(vp-box.xy)/box.zw);b=mix(mix(co,f.rgb,f.a),co,part);}if(psi>0.){vec2 k=(vp-bsi.xy)/bsi.zw;if(k.x>0.&&k.y>0.&&k.x<1.&&k.y<1.){vec4 s=texture(tsi,k)*psi;b=b*(1.-s.a)+s.rgb;}}if(pal>0&&lico.a>0.)b=iso(b,zz);if(por.z>0.){float dp=distance(vp,por.xy),wp=max(fwidth(dp),1e-4);b*=1.-.42*(1.-smoothstep(por.z-max(wp,por.z*.04),por.z,dp));b=mix(b,vec3(1.),.75*(1.-smoothstep(1.,2.2,abs(dp-por.z)/wp))*(1.-smoothstep(por.z*.05,por.z*.2,wp)));}if(zz<sec)b=mix(b,vec3(.03,.03,.04),.82);q=vec4(min(b*vl,1.),1.);}
+else if(mode==3){if(vz<sec)discard;}
+else if(mode==2){if(me>.5)discard;q=texture(tph,(vp-box.xy)/box.zw);if(q.a<.5)discard;q.a=1.;}o=vec4(q.rgb*q.a,q.a);}`));
+  G.linkProgram(pr); if (!G.getProgramParameter(pr, G.LINK_STATUS)) throw Error('3D');
+  const objets = []; let liste = objets; const vao = (d, idx) => { const v = G.createVertexArray(); G.bindVertexArray(v); const b = G.createBuffer(); liste.push(['deleteVertexArray', v], ['deleteBuffer', b]); G.bindBuffer(G.ARRAY_BUFFER, b); G.bufferData(G.ARRAY_BUFFER, d, G.STATIC_DRAW); [[0, 3, 0], [1, 2, 12], [2, 3, 20]].forEach(([l, n2, o]) => { G.enableVertexAttribArray(l); G.vertexAttribPointer(l, n2, G.FLOAT, false, 32, o); }); if (idx) { const e = G.createBuffer(); liste.push(['deleteBuffer', e]); G.bindBuffer(G.ELEMENT_ARRAY_BUFFER, e); G.bufferData(G.ELEMENT_ARRAY_BUFFER, idx, G.STATIC_DRAW); } G.bindVertexArray(null); return v; };
+  const seg = f => { const o = []; for (const q of LI) if (f(q)) { const t = q.l < 0 ? [0, 0, 0] : teinte(q.l); for (let i = 0; i < q.p.length - (q.f ? 0 : 1); i++) for (const e of [q.p[i], q.p[(i + 1) % q.p.length]]) o.push(e[0] - mx, e[1] - my, q.z, 0, 0, t[0] / 255, t[1] / 255, t[2] / 255); } return { v: vao(new Float32Array(o)), n: o.length / 8 }; };
+  const M = 140, bw = (C.W - 1) * C.c / 2 + M, bh = (C.H - 1) * C.c / 2 + M, sol = new Float32Array(32); [-bw, -bh, bw, -bh, -bw, bh, bw, bh].forEach((v, i) => { sol[(i >> 1) * 8 + (i & 1)] = v; });
+  /* eau plus haute que la rive : paroi verticale au-dessus de la ligne de rive, une bande de couleur par isobathe du jour */
+  const paroi = () => { const o = [], l = []; if (niv > 0) { const st = R.st * Math.ceil(niv / R.st / 40), d = [niv]; for (let q = Math.ceil(niv / st - 1e-6) - 1; q > 0; q--) d.push(q * st); d.push(0);
+      for (const q of LI) if (q.r) for (let i = 0; i < q.p.length - (q.f ? 0 : 1); i++) { const a = q.p[i], b = q.p[(i + 1) % q.p.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!L) continue; const om = .82 + .2 * Math.abs((b[1] - a[1]) * .75 + (b[0] - a[0]) * .66) / L, X = a[0] - mx, Y = a[1] - my, X2 = b[0] - mx, Y2 = b[1] - my;
+        for (let k = 0; k + 1 < d.length; k++) { const t = teinte(d[k + 1] + 1e-4).map(v => v / 255 * om), z0 = d[k] - niv, z1 = d[k + 1] - niv; for (const [x, y, z] of [[X, Y, z0], [X2, Y2, z0], [X2, Y2, z1], [X, Y, z0], [X2, Y2, z1], [X, Y, z1]]) o.push(x, y, z, 0, 0, ...t); const c2 = teinte(d[k]).map(v => v / 255); l.push(X, Y, z0, 0, 0, ...c2, X2, Y2, z0, 0, 0, ...c2); } } }
+    T.mur = { v: vao(new Float32Array(o)), n: o.length / 8 }; T.murL = { v: vao(new Float32Array(l)), n: l.length / 8 }; };
+  /* ce qui dépend du niveau et de la palette : refait sans toucher à la photo ni au maillage */
+  const former = () => { for (const [f, o] of T.formes) G[f](o); liste = T.formes = []; for (let i = 0; i < IX.length; i++) { const t = couleur(IX[i]) || [205, 190, 150], q = i * 8; FA[q + 5] = t[0] / 255; FA[q + 6] = t[1] / 255; FA[q + 7] = t[2] / 255; }
+    G.bindVertexArray(null); G.bindBuffer(G.ARRAY_BUFFER, T.tampon); G.bufferSubData(G.ARRAY_BUFFER, 0, FA); T.iso = seg(q => !q.r && q.l); T.zero = seg(q => !q.r && !q.l); T.rive = seg(q => q.r); paroi(); couleurs3();
+    const ju = jupe(RV, (x, y) => zAu(zs, W, H, (x - C.x0) / pas, (y - C.y0) / pas), 2 * pas, mx, my, h => teinte(h + niv)); T.jupe = { v: vao(ju), n: ju.length / 8 }; liste = objets; };
+  const FA = new Float32Array(A);
+  T = { G, pr, mx, my, hi, former, taille: Math.max((C.W - 1) * C.c, (C.H - 1) * C.c, 10), fond: vao(FA, new Uint32Array(I)), n: I.length, formes: [], sol: vao(sol), box: [-bw, -bh, 2 * bw, 2 * bh], mbox: null, photo: null, objets, u: Object.fromEntries(['m', 'ex', 'u', 'box', 'mbox', 'mode', 'part', 'tph', 'tmk', 'tsi', 'psi', 'bsi', 'sec', 'hz', 'clip', 'pal', 'nv', 'st', 'gz', 'tpal', 'tz', 'lico', 'por'].map(q => [q, G.getUniformLocation(pr, q)])) }; T.tampon = objets[1][1]; former();
+  for (const [n2, co] of [['bat', [168, 15, 104]], ['batg', [107, 107, 107]]]) { const m = bateau3(co); T[n2] = { v: vao(m), n: m.length / 8 }; }
+  const on = []; for (let i = 0; i < 48; i++) { const q = i / 24 * Math.PI, e = (i + 1) / 24 * Math.PI; for (const [a, k] of [[0, 0], [q, 1], [e, 1]]) on.push(Math.sin(a) * .5 * k, Math.cos(a) * .78 * k, 0, 0, 0, 0, 0, 0); } T.onde = { v: vao(new Float32Array(on)), n: on.length / 8 };
+  objets.push(['deleteProgram', pr]);
+  const mr = masqueRive(C.W, C.H, C.c, C.x0, C.y0, k => Z[k] >= 0, RV, Math.min(3072, G.getParameter(G.MAX_TEXTURE_SIZE))); T.mbox = [mr.box[0] - mx, mr.box[1] - my, mr.box[2], mr.box[3]];
+  T.masque = texture(1, () => { G.pixelStorei(G.UNPACK_ALIGNMENT, 1); G.texImage2D(G.TEXTURE_2D, 0, G.R8, mr.mw, mr.mh, 0, G.RED, G.UNSIGNED_BYTE, mr.m); G.pixelStorei(G.UNPACK_ALIGNMENT, 4); }, G.LINEAR, G.LINEAR); return true;
+}
+/* bandes de couleur, et grille des profondeurs, pour le dessin au point près */
+function couleurs3() {
+  const { G } = T, b = baseN.b, n = Math.min(2048, Math.ceil((fondM + Math.max(0, niv)) / R.st) + 2), d = new Uint8Array(n * 4); T.fin = !FV && C.W <= G.getParameter(G.MAX_TEXTURE_SIZE) && C.H <= G.getParameter(G.MAX_TEXTURE_SIZE); T.nv = niv; T.st = R.st; if (FV) return;
+  for (let i = 0; i < n; i++) { const t = teinte((i + .01) * R.st); d[i * 4] = t[0]; d[i * 4 + 1] = t[1]; d[i * 4 + 2] = t[2]; d[i * 4 + 3] = 255; }
+  const pose = () => G.texImage2D(G.TEXTURE_2D, 0, G.RGBA, n, 1, 0, G.RGBA, G.UNSIGNED_BYTE, d); if (T.tpal) { G.activeTexture(G.TEXTURE3); G.bindTexture(G.TEXTURE_2D, T.tpal); pose(); } else T.tpal = texture(3, pose, G.NEAREST, G.NEAREST);
+  if (!T.fin || T.tzB === b) return; let z = b.F.map(v => v === v ? v : -100); /* léger lissage : les profondeurs sont arrondies au centimètre */
+  for (let t = 0; t < 2 && baseN.ori; t++) { const q = z.slice(), W = C.W; for (let y = 1; y < C.H - 1; y++) for (let k = y * W + 1; k < y * W + W - 1; k++) { if (z[k] < -50) continue; let s = z[k] * 4, w = 4; for (const j of [k - 1, k + 1, k - W, k + W]) if (z[j] > -50) { s += z[j]; w++; } q[k] = s / w; } z = q; }
+  const met = () => { G.pixelStorei(G.UNPACK_ALIGNMENT, 4); G.texImage2D(G.TEXTURE_2D, 0, G.R32F, C.W, C.H, 0, G.RED, G.FLOAT, z); }; if (T.tz) { G.activeTexture(G.TEXTURE4); G.bindTexture(G.TEXTURE_2D, T.tz); met(); } else T.tz = texture(4, met, G.NEAREST, G.NEAREST); T.tzB = b;
+}
+function texture(unite, remplir, petit, grand) { const { G } = T, t = G.createTexture(); T.objets.push(['deleteTexture', t]); G.activeTexture(G.TEXTURE0 + unite); G.bindTexture(G.TEXTURE_2D, t); remplir(); for (const [a, b] of [[G.TEXTURE_MIN_FILTER, petit], [G.TEXTURE_MAG_FILTER, grand], [G.TEXTURE_WRAP_S, G.CLAMP_TO_EDGE], [G.TEXTURE_WRAP_T, G.CLAMP_TO_EDGE]]) G.texParameteri(G.TEXTURE_2D, a, b); return t; }
+function liberer3() { jet++; if (T) for (const [f, o] of [...T.objets, ...T.formes]) T.G[f](o); T = null; }
+/* photo : images déjà dans le téléphone, sinon le réseau s'il est là */
+async function photo3() {
+  if (!T || T.photo || T.charge) return; const moi3 = T, me = ++jet, [bx, by, bw, bh] = T.box; T.charge = true; const k = 2048 / Math.max(bw, bh), c = document.createElement('canvas'); c.width = Math.round(bw * k); c.height = Math.round(bh * k); const q = c.getContext('2d'), LL = (x, y) => ll(x + T.mx, y + T.my), [s, w] = LL(bx, by), [n, e] = LL(bx + bw, by + bh);
+  const zm = Math.max(12, ...K.tuiles.map(u => +/TILEMATRIX=(\d+)/.exec(u)[1])), z = Math.max(12, Math.min(zm, Math.floor(Math.log2(156543.034 * Math.cos((n + s) / 2 * D) * k) + .7))), L = []; for (let x = Math.floor(tX(w, z)); x <= tX(e, z); x++) for (let y = Math.floor(tY(n, z)); y <= tY(s, z); y++) L.push([x, y]);
+  const X = lo => (xy(0, lo)[0] - moi3.mx - bx) * k, Y = la => (by + bh - xy(la, 0)[1] + moi3.my) * k, ca = await caches.open(TU); let i = 0, ok = 0;
+  const un = async () => { while (i < L.length && me === jet) { const [x, y] = L[i++], u = tURL(z, x, y); try { const r = await ca.match(u) || (navigator.onLine ? await fetch(u) : null); if (!r || !r.ok) continue; const b = await createImageBitmap(await r.blob()); if (me !== jet) return; const a = X(tLon(x, z)), d = Y(tLat(y, z)); q.drawImage(b, a, d, X(tLon(x + 1, z)) - a + .6, Y(tLat(y + 1, z)) - d + .6); b.close(); ok++; } catch (e) { } } };
+  await Promise.all([un(), un(), un(), un()]); if (me !== jet || T !== moi3) return; T.charge = false; if (!ok) { $('etat').textContent = 'Photo absente du téléphone. Mettez la carte à jour avec du réseau.'; return; }
+  const { G } = T; T.photo = texture(0, () => { G.pixelStorei(G.UNPACK_FLIP_Y_WEBGL, true); G.texImage2D(G.TEXTURE_2D, 0, G.RGBA, G.RGBA, G.UNSIGNED_BYTE, c); G.pixelStorei(G.UNPACK_FLIP_Y_WEBGL, false); G.generateMipmap(G.TEXTURE_2D); }, G.LINEAR_MIPMAP_LINEAR, G.LINEAR); dessiner();
+}
+function rendre3() {
+  const { G, u } = T, c = $('c3'), r = Math.min(2, devicePixelRatio || 1), w = Math.round(cw * r), h = Math.round(ch * r); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  G.viewport(0, 0, w, h); G.clearColor(0, 0, 0, 0); G.clear(G.COLOR_BUFFER_BIT | G.DEPTH_BUFFER_BIT); G.enable(G.DEPTH_TEST); G.enable(G.BLEND); G.blendFunc(G.ONE, G.ONE_MINUS_SRC_ALPHA);
+  const d0 = O.d * T.taille, pr = d0 * .02, lo = d0 * 4 + T.taille * 4, f = 1 / Math.tan(.35), a = w / h, cy = Math.cos(O.yaw), s = Math.sin(O.yaw), sp = Math.sin(O.pit), cp = Math.cos(O.pit), P = new Float32Array([f / a, 0, 0, 0, 0, f, 0, 0, 0, 0, (lo + pr) / (pr - lo), -1, 0, 0, 2 * lo * pr / (pr - lo), 0]), rx = [cy, s, 0], up = [-s * sp, cy * sp, cp], bk = [s * cp, -cy * cp, sp], t = [O.x, O.y, -T.hi * O.ex * .4], dot = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+  const M = T.M = mul(P, new Float32Array([rx[0], up[0], bk[0], 0, rx[1], up[1], bk[1], 0, rx[2], up[2], bk[2], 0, -dot(rx, t), -dot(up, t), -dot(bk, t) - d0, 1])), im = ph && T.photo;
+  G.useProgram(T.pr); G.uniformMatrix4fv(u.m, false, M); G.uniform1f(u.ex, O.ex); G.uniform1i(u.tph, 0); G.uniform1i(u.tmk, 1); G.uniform4fv(u.box, T.box); G.uniform4fv(u.mbox, T.mbox); if (im) { G.activeTexture(G.TEXTURE0); G.bindTexture(G.TEXTURE_2D, T.photo); } G.activeTexture(G.TEXTURE1); G.bindTexture(G.TEXTURE_2D, T.masque);
+  G.uniform1i(u.tpal, 3); G.uniform1i(u.tz, 4); G.uniform1i(u.pal, 0); const pal = fond && !FV && T.tpal ? T.fin && T.tz ? 2 : 1 : 0; G.uniform4f(u.lico, .02, .1, .2, .52); if (pal) { G.activeTexture(G.TEXTURE3); G.bindTexture(G.TEXTURE_2D, T.tpal); G.uniform1f(u.nv, T.nv); G.uniform1f(u.st, T.st); if (pal > 1) { G.activeTexture(G.TEXTURE4); G.bindTexture(G.TEXTURE_2D, T.tz); G.uniform3f(u.gz, C.x0 - T.mx, C.y0 - T.my, C.c); } }
+  const is = si && T.si; G.uniform1i(u.tsi, 2); G.uniform1f(u.psi, is ? C.si.o || 1 : 0); if (is) { G.activeTexture(G.TEXTURE2); G.bindTexture(G.TEXTURE_2D, T.si); G.uniform4fv(u.bsi, T.sb); }
+  const sec = niv < 0 ? -niv : -1e9, hn = Math.max(0, niv); G.uniform2f(u.hz, 1, 0); G.uniform1f(u.sec, fond ? sec : -1e9);
+  G.uniform1i(u.mode, 0); G.uniform1f(u.part, fond ? (im ? C.op ?? 1 : 1) : im ? 0 : -1); G.enable(G.POLYGON_OFFSET_FILL); G.polygonOffset(3, 8); G.uniform1f(u.clip, im ? 0 : 1); G.uniform1i(u.pal, pal); G.uniform3f(u.por, moi ? moi.x - T.mx : 0, moi ? moi.y - T.my : 0, moi ? portee() : 0); G.bindVertexArray(T.fond); G.drawElements(G.TRIANGLES, T.n, G.UNSIGNED_INT, 0); G.uniform1f(u.psi, 0); G.uniform1f(u.clip, 0); G.polygonOffset(1, 2);
+  if (T.jupe.n) { G.uniform1i(u.pal, pal ? 1 : 0); G.bindVertexArray(T.jupe.v); G.drawArrays(G.TRIANGLES, 0, T.jupe.n); } G.uniform1i(u.pal, 0); G.uniform3f(u.por, 0, 0, 0); G.uniform1f(u.sec, -1e9);
+  if (T.mur.n) { G.uniform1f(u.part, fond ? 1 : -1); G.bindVertexArray(T.mur.v); G.drawArrays(G.TRIANGLES, 0, T.mur.n); }
+  G.uniform2f(u.hz, 1, hn); if (im) { G.uniform1i(u.mode, 2); G.bindVertexArray(T.sol); G.drawArrays(G.TRIANGLE_STRIP, 0, 4); } G.disable(G.POLYGON_OFFSET_FILL); G.uniform1f(u.part, 1); G.uniform2f(u.hz, 1, 0);
+  const lg = (q, co) => { if (!q.n) return; G.uniform1i(u.mode, co ? 1 : 0); if (co) G.uniform4fv(u.u, co); G.bindVertexArray(q.v); G.drawArrays(G.LINES, 0, q.n); }; if (!pal) { G.uniform2f(u.hz, 1, .07); lg(T.iso, fond ? [.02, .12, .25, .45] : null); G.uniform2f(u.hz, 1, 0); } lg(T.murL, fond ? [.02, .12, .25, .6] : null); lg(T.zero, [.49, .96, 1, 1]); G.uniform2f(u.hz, 1, hn); lg(T.rive, im ? [1, 1, 1, 1] : [.11, .14, .19, 1]);
+  /* surface de l'eau, au niveau du jour, là où le fond est relevé et mouillé */
+  if (eau) { G.uniform2f(u.hz, 0, niv); G.uniform1f(u.sec, sec); G.uniform1i(u.mode, 3); G.uniform1f(u.clip, 1); G.uniform4fv(u.u, [.3, .62, .86, .36]); G.depthMask(false); G.bindVertexArray(T.fond); G.drawElements(G.TRIANGLES, T.n, G.UNSIGNED_INT, 0); G.depthMask(true); G.uniform1f(u.sec, -1e9); G.uniform1f(u.clip, 0); }
+  G.uniform2f(u.hz, 1, 0);
+  /* le bateau flotte à la surface, à une taille lisible quel que soit le zoom */
+  const zf = moi && brut(moi.x, moi.y), hb = Math.max(niv, zf == null ? hn : -zf) * O.ex; /* à sec, il est posé sur le fond */
+  if (moi) { const X = moi.x - T.mx, Y = moi.y - T.my, q = M[3] * X + M[7] * Y + M[11] * hb + M[15]; if (q > pr) { const l = Math.max(6, 74 * 2 * q / (f * ch)), k = capDoux() * D, co = Math.cos(k), si = Math.sin(k), b = Date.now() - moi.t > 25000 ? T.batg : T.bat;
+    G.uniformMatrix4fv(u.m, false, mul(M, new Float32Array([l * co, -l * si, 0, 0, l * si, l * co, 0, 0, 0, 0, l, 0, X, Y, hb, 1]))); G.uniform1f(u.ex, 1); G.uniform1f(u.part, 1);
+    G.depthMask(false); G.uniform1i(u.mode, 1); G.uniform4fv(u.u, [.85, .95, 1, .42]); G.bindVertexArray(T.onde.v); G.drawArrays(G.TRIANGLES, 0, T.onde.n); G.depthMask(true); G.uniform1i(u.mode, 0); G.bindVertexArray(b.v); G.drawArrays(G.TRIANGLES, 0, b.n); } }
+  G.bindVertexArray(null);
+  /* votre position : un fil sous le bateau, jusqu'au fond */
+  const g2 = cv.width / cw; g.setTransform(g2, 0, 0, g2, 0, 0); g.clearRect(0, 0, cw, ch); if (!moi) return; const vu = (x, y, z) => { const c2 = i => M[i] * x + M[4 + i] * y + M[8 + i] * z + M[12 + i], q = c2(3); return q > 0 ? [(c2(0) / q + 1) / 2 * cw, (1 - c2(1) / q) / 2 * ch] : null; };
+  const x = moi.x - T.mx, y = moi.y - T.my, b = vu(x, y, hb), e = vu(x, y, zf == null ? hb : -Math.min(T.hi, zf) * O.ex); if (!b || !e) return; const n = Math.hypot(b[0] - e[0], b[1] - e[1]); if (n < 34) return; const h2 = 26 / n, c3 = [b[0] + (e[0] - b[0]) * h2, b[1] + (e[1] - b[1]) * h2]; g.lineCap = 'round';
+  for (const [co, l] of [['#fff', 5], [Date.now() - moi.t > 25000 ? '#6b6b6b' : '#a80f68', 2.5]]) { g.strokeStyle = g.fillStyle = co; g.lineWidth = l; g.beginPath(); g.moveTo(e[0], e[1]); g.lineTo(c3[0], c3[1]); g.stroke(); g.beginPath(); g.arc(e[0], e[1], l === 5 ? 5 : 3.5, 0, 7); g.fill(); }
+}
+function accueil3() { O.yaw = -.5; O.pit = .8; O.x = O.y = 0; O.d = Math.max(1.9, 1.75 * ch / cw * .8); dessiner(); }
+function relief() { $('ex').value = O.ex; $('exo').textContent = '× ' + O.ex; }
+function mode3(v) {
+  if (v && !T) { try { if (!preparer3()) { $('etat').textContent = 'La vue 3D n\'est pas disponible sur ce téléphone.'; return; } } catch (e) { liberer3(); $('etat').textContent = 'La vue 3D n\'a pas pu s\'ouvrir.'; return; } O.ex = 4; trois = true; accueil3(); } if (v && T && si) photoSI3();
+  trois = v; presse('b3', v); $('c3').hidden = !v; if (v) { point = null; $('pt').hidden = true; relief(); if (ph) photo3(); } dessiner();
+}
+$('b3').onclick = () => { if (!trois && !T) { $('etat').textContent = 'Préparation de la vue 3D…'; setTimeout(() => { mode3(true); if (trois) haut(); }, 40); } else mode3(!trois); };
+$('eau').onchange = () => { eau = $('eau').checked; mem.set('carto-eau', eau ? '1' : null); dessiner(); };
+$('ex').oninput = () => { O.ex = +$('ex').value; relief(); dessiner(); };
+
+/* gestes */
+const tourner = (dx, dy) => { O.yaw -= dx * .008; O.pit = Math.max(.08, Math.min(Math.PI / 2, O.pit + dy * .007)); }, glisser = (dx, dy) => { const k = O.d * T.taille * .73 / ch, c = Math.cos(O.yaw), s = Math.sin(O.yaw), u = dy * k / Math.max(.35, Math.sin(O.pit)); O.x += -dx * k * c - u * s; O.y += -dx * k * s + u * c; };
+const pt = new Map(); let bouge = 0, multi = false; const zoom = (f, a, b) => { const x = wx(a), y = wy(b); V.s = Math.max(.02, Math.min(60, V.s * f)); V.x = x - (a - cw / 2) / V.s; V.y = y + (b - ch / 2) / V.s; };
+let ferme = false; cv.addEventListener('pointerdown', e => { ferme = !$('menu').hidden; menu(false); cv.setPointerCapture(e.pointerId); pt.set(e.pointerId, [e.clientX, e.clientY]); if (pt.size === 1) { bouge = 0; multi = false; } else multi = true; });
+cv.addEventListener('pointermove', e => { const o = pt.get(e.pointerId); if (!o) return; const q = [e.clientX, e.clientY]; bouge += Math.hypot(q[0] - o[0], q[1] - o[1]);
+  if (trois) { if (T) { if (pt.size === 2) { const b = [...pt].find(k => k[0] !== e.pointerId)[1], h = (m, n) => Math.hypot(m[0] - n[0], m[1] - n[1]); O.d = Math.max(.05, Math.min(6, O.d * Math.max(1, h(o, b)) / Math.max(1, h(q, b)))); if (suivre) { suivre = false; presse('gps', false); } glisser((q[0] - o[0]) / 2, (q[1] - o[1]) / 2); } else tourner(q[0] - o[0], q[1] - o[1]); } }
+  else if (pt.size === 2) { const b = [...pt].find(k => k[0] !== e.pointerId)[1], h = (m, n) => Math.hypot(m[0] - n[0], m[1] - n[1]); if (suivre) zoom(h(q, b) / Math.max(1, h(o, b)), cw / 2, ch / 2); else { zoom(h(q, b) / Math.max(1, h(o, b)), (q[0] + b[0]) / 2, (q[1] + b[1]) / 2); V.x -= (q[0] - o[0]) / 2 / V.s; V.y += (q[1] - o[1]) / 2 / V.s; } }
+  else if (bouge > 8 && !multi) { suivre = false; presse('gps', false); V.x -= (q[0] - o[0]) / V.s; V.y += (q[1] - o[1]) / V.s; } pt.set(e.pointerId, q); dessiner(); });
+const fin = e => { if (!pt.delete(e.pointerId)) return; if (!trois && !ferme && e.type === 'pointerup' && !multi && bouge < 8 && C) { const n = [wx(e.clientX), wy(e.clientY)]; point = point && Math.hypot(sx(point[0]) - e.clientX, sy(point[1]) - e.clientY) < 26 ? null : n; $('pt').hidden = !point; haut(); dessiner(); } };
+cv.addEventListener('pointerup', fin); cv.addEventListener('pointercancel', fin); cv.addEventListener('wheel', e => { e.preventDefault(); if (trois) O.d = Math.max(.05, Math.min(6, O.d * Math.exp(e.deltaY * .0012))); else zoom(Math.exp(-e.deltaY * .0015), e.clientX, e.clientY); dessiner(); }, { passive: false });
+new ResizeObserver(() => { if (C && !$('vue').hidden && ($('vue').clientWidth !== cw || $('vue').clientHeight !== ch)) taille(); }).observe($('vue')); document.addEventListener('gesturestart', e => e.preventDefault());
+
+/* bouton Retour d'Android : une étape d'historique par écran ouvert (carte, enregistrement en cours, 3D, menu, fenêtre). Rien de ceci ne tourne sur iPhone. */
+if (/Android/i.test(navigator.userAgent)) {
+  const FEN = ['niv', 'reg', 'trs']; let n = history.state?.n || 0, attend = false, averti = 0;
+  const pile = () => { const l = []; if (!$('vue').hidden) { l.push('vue'); if (enr && !averti) l.push('enr'); if (trois) l.push('3d'); if (!$('menu').hidden) l.push('menu'); if (FEN.some(d => $(d).open)) l.push('fen'); } return l; };
+  const accorde = () => { if (attend) return; const p = pile().length; while (n < p) history.pushState({ n: ++n }, ''); if (n > p) { attend = true; history.go(p - n); } };
+  const fermeUn = q => { if (q === 'fen') for (const d of FEN) $(d).close(); else if (q === 'menu') menu(false); else if (q === '3d') mode3(false); else if (q === 'vue') $('ret').click(); else { averti = Date.now(); $('etat').textContent = 'Enregistrement en cours. Retour encore une fois pour quitter la carte : la trace sera gardée.'; } };
+  addEventListener('popstate', e => { n = e.state?.n || 0; if (attend) { attend = false; return accorde(); } for (let l = pile(); l.length > n; l = pile()) fermeUn(l.at(-1)); });
+  const vu = new MutationObserver(() => { if (!enr) averti = 0; accorde(); }); for (const d of ['vue', 'c3', 'menu', 'tra', ...FEN]) vu.observe($(d), { attributes: true, attributeFilter: ['hidden', 'open', 'aria-pressed'] });
+  document.addEventListener('click', () => { if (averti && Date.now() - averti > 1500) { averti = 0; accorde(); } });
+  accorde();
+}
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
+lister().then(actualiser).then(() => { const v = mem.get('carto-maj'); if (v) { mem.set('carto-maj', null); if ($('ver').textContent.includes(v)) info(`L'application est maintenant en version ${v}.`); } voirVersion(); });
+}

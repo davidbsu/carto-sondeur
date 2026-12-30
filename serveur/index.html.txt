@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'self';style-src 'unsafe-inline';img-src 'self' data: blob: https://data.geopf.fr;connect-src 'self' https://data.geopf.fr;manifest-src 'self';worker-src 'self';base-uri 'none';form-action 'self'">
+<title>Carto sondeur</title>
+<meta name="robots" content="noindex"><meta name="theme-color" content="#06203f">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Carto"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icone-180.png"><link rel="icon" href="icone-192.png">
+<style>
+:root{color-scheme:light;--nuit:#06203f;--ink:#1c2430;--sable:#f4e3b1;--carte:#fffdf6;--line:#cdb87c;--acc:#a80f68;--mut:#5b5440}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent;touch-action:manipulation}button,.pm{-webkit-user-select:none;user-select:none}
+html,body{height:100%}body{margin:0;background:var(--sable);color:var(--ink);font:17px/1.4 system-ui,-apple-system,sans-serif;overscroll-behavior:none}
+[hidden]{display:none!important}
+button,input{font:inherit;color:inherit}
+button{min-height:48px;padding:8px 16px;border:1px solid var(--line);border-radius:10px;background:var(--carte);font-weight:500}
+button.p{background:var(--acc);border-color:var(--acc);color:#fff}button:disabled{opacity:.5}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#acc{min-height:100%;padding:calc(env(safe-area-inset-top) + 16px) max(16px,env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 24px) max(16px,env(safe-area-inset-left));max-width:640px;margin:auto}
+h1{font-size:32px;line-height:1.05;margin:0 0 16px}h2{font-size:20px;margin:0 0 4px}
+form,.l{background:var(--carte);border:1px solid var(--line);border-radius:14px;padding:16px;margin:0 0 12px}
+label{display:block;margin:0 0 12px;font-weight:500}label input{display:block;width:100%;min-height:48px;margin-top:4px;border:1px solid var(--line);border-radius:10px;background:#fff;padding:8px 12px;font-weight:400}
+p{margin:0 0 10px}.m{color:var(--mut);font-size:15px}#info{color:var(--acc);font-weight:600}
+.b{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.b button{flex:1 1 auto}
+progress{width:100%;accent-color:var(--acc)}
+#vue{position:fixed;inset:0;background:var(--sable);overflow:hidden}
+#c3{position:absolute;inset:0;width:100%;height:100%}#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+/* iOS 26 (WebKit 301108) : l'app installée n'a tout l'écran que si la page est au moins aussi haute que lui */
+@media (display-mode:standalone){html{min-height:min(100lvh,calc(100% + env(safe-area-inset-top,0px)))}}
+/* si une bande restait malgré tout, elle prolonge la barre au lieu de trancher */
+html:has(#vue:not([hidden])),html:has(#vue:not([hidden])) body{background:var(--nuit)}
+#ins{position:absolute;top:0;width:0;height:calc(env(safe-area-inset-top) + 20px)}
+#zone{position:absolute;left:0;right:0;bottom:0;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+#haut{pointer-events:auto;background:var(--nuit);color:#fff;padding:8px max(12px,env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 6px) max(12px,env(safe-area-inset-left));display:flex;gap:12px;align-items:center}
+#haut button{background:transparent;color:#fff;border-color:#ffffff66;flex:none}
+#prof{font-size:40px;line-height:1;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+#etat{font-size:14px;line-height:1.25;flex:1}
+#mb{width:52px;padding:0;display:grid;place-items:center}#mb i{display:block;width:24px;height:16px;border-block:3px solid #fff;position:relative}#mb i::after{content:"";position:absolute;left:0;right:0;top:3.5px;height:3px;background:#fff}#mb[aria-expanded=true]{background:var(--acc);border-color:var(--acc)}
+#sur{padding:0 max(10px,env(safe-area-inset-right)) 0 max(10px,env(safe-area-inset-left));display:flex;flex-direction:column;align-items:flex-end;gap:8px;pointer-events:none}#sur>*{pointer-events:auto;box-shadow:0 2px 10px #0005}
+#menu{background:var(--carte);border-radius:14px;overflow:hidden auto;width:min(270px,100%);max-height:calc(100vh - 190px)}
+#menu button{display:flex;width:100%;align-items:center;justify-content:space-between;border:0;border-bottom:1px solid #e6d9b0;border-radius:0;background:none;text-align:start;min-height:52px}#menu button:last-child{border-bottom:0}
+#menu [aria-pressed]::after{content:"";width:22px;height:22px;border-radius:50%;border:2px solid var(--line)}#menu [aria-pressed=true]::after{background:var(--acc);border-color:var(--acc)}#menu span{color:var(--mut);font-weight:400}
+#pt{width:100%;background:var(--carte);border-radius:10px;padding:8px 12px;font-size:16px;font-variant-numeric:tabular-nums}
+dialog{border:0;border-radius:16px;background:var(--carte);color:var(--ink);padding:18px;width:min(400px,calc(100vw - 28px));box-shadow:0 8px 40px #0008}dialog::backdrop{background:#06203f88}dialog form{border:0;padding:0;margin:0;background:none}dialog h2{margin-bottom:12px}
+.r{display:grid;grid-template-columns:minmax(0,1fr) 104px;gap:10px;align-items:center}.r input{margin:0;text-align:end}#rel{display:block}#rel input{padding:0;border:0;background:none;accent-color:var(--acc)}
+.pm{display:flex;align-items:center;justify-content:center;gap:16px;margin:4px 0 12px}.pm b{min-width:5em;text-align:center;font-size:24px;font-variant-numeric:tabular-nums}.pm button{width:60px;font-size:24px}
+#gps{width:54px;height:54px;padding:0;display:grid;place-items:center;border-radius:14px;background:var(--nuit);color:#fff;border-color:#ffffff66}#gps[aria-pressed=true]{background:var(--acc);border-color:#fff}#menu:not([hidden])~:is(#gps,#tra){display:none}
+/* enregistrement de la trace : couleurs inversées quand il tourne */
+#tra{width:54px;height:54px;padding:0;display:grid;place-items:center;border-radius:14px;background:var(--nuit);color:#fff;border-color:#ffffff66}#tra[aria-pressed=true]{background:#fff;color:var(--nuit);border-color:var(--nuit)}
+#tl{max-height:min(52vh,420px);overflow:auto;margin:0 -4px}.tr{display:flex;align-items:center;gap:4px;border-bottom:1px solid #ffffff2e}dialog .tr button:not(.p){border:0;background:none;color:#fff;min-height:58px}.tr .tv{flex:1;display:flex;align-items:center;gap:12px;text-align:start;padding:6px 4px}.tv>i{flex:none;width:6px;height:36px;border-radius:3px}.tv>span{flex:1}.tv small{display:block;color:#c9d5e3;font-size:14px;font-weight:400}.tv::after{content:"";flex:none;width:22px;height:22px;border-radius:50%;border:2px solid #ffffff99}.tv[aria-pressed=true]::after{background:#ff9fd0;border-color:#ff9fd0}.tr .tp{flex:none;width:52px;padding:0;display:grid;place-items:center}.tr .tp.sur{width:auto;padding:0 6px;color:#ff9fd0!important;font-weight:600}.tr .tp:disabled{opacity:.3}
+
+/* menu, cadre du point et fenêtres sombres, assortis à la barre du bas */
+#menu,#pt{background:var(--nuit);color:#fff;border:1px solid #ffffff40}#menu button{border-bottom-color:#ffffff2e}#menu span{color:#c9d5e3}#menu :focus-visible{outline-color:#ff9fd0;outline-offset:-3px}
+#menu [aria-pressed]::after{border-color:#ffffff99}#menu [aria-pressed=true]::after{background:#ff9fd0;border-color:#ff9fd0}
+dialog{color-scheme:dark;background:var(--nuit);color:#fff;border:1px solid #ffffff40}dialog::backdrop{background:#0006}dialog .m{color:#c9d5e3}
+dialog button:not(.p){background:transparent;border-color:#ffffff66}dialog label input{background:#ffffff14;border-color:#ffffff80}dialog :focus-visible{outline-color:#ff9fd0}#rel input{accent-color:#ff9fd0}#rerr{color:#ff9fd0;font-weight:600}
+#mrp{text-align:center}
+#acc #liste>p.m{background:#ffffff80;border-radius:12px;padding:10px 14px;color:#070d18}
+#man{margin:6px 0 0;padding-left:20px}#man li{margin:0 0 4px}#mae{margin:8px 0 0}
+/* accueil : photo de fond fixe, cadres blancs */
+#acc::before{content:"";position:fixed;inset:0;z-index:-1;background:#8d9aa8 url(fond.jpg) 0 50%/cover}
+#acc{padding-top:calc(env(safe-area-inset-top) + 24px)}#acc h1{margin:0 0 18px}#acc h1 img{display:block;width:100%;max-width:440px;height:auto;margin:auto}
+#acc form,#acc .l{background:#ffffff80;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border:0;box-shadow:0 6px 24px #0005}#acc button:not(.p){background:#ffffff80;border-color:#1c243080}#pied button{background:#ffffff80;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border:0!important;box-shadow:0 4px 16px #0004}
+#info:not(:empty){background:#ffffff80;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);color:#6d0541;border-radius:12px;padding:10px 14px;box-shadow:0 4px 16px #0003}#acc form,#acc .l,#acc .l .m,#acc form .m,#acc button:not(.p){color:#070d18}#acc label input{border-color:#1c243080}
+#regt,#trt{outline:0}
+/* carrousel des cartes : on voit dépasser la voisine */
+.car{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -16px;padding:0 16px 22px;scrollbar-width:none;overscroll-behavior-x:contain}.car::-webkit-scrollbar{display:none}.car>.l{flex:0 0 calc(100% - 34px);margin:0!important;scroll-snap-align:center;display:flex;flex-direction:column}.car.seul>.l{flex-basis:100%}.car .b{margin-top:auto;padding-top:10px}
+.pts{display:flex;justify-content:center;margin:-14px 0 8px;color:#fff;font-weight:600;text-shadow:0 1px 3px #000c}#acc .pts button:not(.p){width:30px;min-height:44px;padding:0;border:0;background:none;display:grid;place-items:center}.pts button::before{content:"";width:9px;height:9px;border-radius:9px;background:#fff;box-shadow:0 0 0 1px #0007;transition:width .2s}.pts button[aria-current=true]::before{width:22px;background:var(--acc);box-shadow:0 0 0 2px #fff}
+/* mention en bas de l'ecran, en blanc sur l'eau sombre */
+#acc{display:flex;flex-direction:column;padding-bottom:calc(env(safe-area-inset-bottom) + 10px)}#acc>.m{margin:auto 0 0;padding-top:20px;color:#fff;text-align:center;text-shadow:0 1px 3px #000c,0 0 10px #0009}
+#acc #ver{margin-top:0}#menu button[hidden],#reau[hidden]{display:none}#rpo>span{display:flex;align-items:center;justify-content:flex-end;gap:10px}#rpo #pom{width:66px;min-width:0;min-height:48px;border:1px solid #ffffff80;border-radius:10px;background:#ffffff14;padding:8px 10px;font-weight:400}#rpo{margin:0 0 12px}#rpo label{margin:0}.tr .tb{flex:none;width:48px;padding:0;display:grid;place-items:center;opacity:.45}.tr .tb[aria-pressed=true]{opacity:1;color:#ff9fd0!important}#reg #por,#reg #eau{flex:none;width:28px;height:28px;min-height:0;margin:8px 0;padding:0;justify-self:end;accent-color:#ff9fd0}
+/* choix de la couche, et sa légende */
+#menu #fds{display:flex;gap:4px;padding:8px;border-bottom:1px solid #ffffff2e}#menu #fds button{flex:1 1 auto;width:auto;justify-content:center;padding:4px 7px;font-size:14px;min-height:44px;border:1px solid #ffffff66;border-radius:8px}#menu #fds button::after{content:none}#menu #fds button[aria-pressed=true]{background:#ff9fd0;border-color:#ff9fd0;color:#06203f;font-weight:600}
+#menu #fdn{margin:0;padding:10px 16px;font-size:13px;line-height:1.35;color:#c9d5e3;border-bottom:1px solid #ffffff2e}
+#leg{position:absolute;right:8px;top:calc(env(safe-area-inset-top) + 56px);width:128px;background:var(--nuit);color:#fff;border:1px solid #ffffff40;border-radius:8px;padding:5px 9px;font-size:12px;display:flex;flex-wrap:wrap;justify-content:space-between;pointer-events:none}#leg b,#leg i{flex:0 0 100%}#leg i{height:9px;border-radius:3px;margin:3px 0 2px}#leg.la i{background:linear-gradient(90deg,#faf0cd,#eec478,#ce7837,#8c3728,#461428)}#leg.lb i{background:linear-gradient(90deg,#eef0c8,#bedc78,#69b44b,#23783c,#083e2a)}
+#cred{position:absolute;right:8px;top:calc(env(safe-area-inset-top) + 28px);background:#fffc;border-radius:4px;padding:1px 6px;font-size:12px}
+</style></head><body>
+<main id="acc"><h1><img src="titre.webp" width="1080" height="608" alt="Carto sondeur"></h1><p id="info" role="status"></p>
+<form id="fc" hidden><h2 id="fct">Connexion</h2><p class="m" id="fcm"></p>
+<label id="lcode" hidden>Code d'installation<input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+<label>Identifiant<input id="nom" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+<label>Mot de passe<input id="mdp" type="password" autocomplete="current-password" required></label>
+<label id="lmdp2" hidden>Répétez le mot de passe<input id="mdp2" type="password" autocomplete="new-password"></label>
+<button class="p" id="ok">Se connecter</button></form>
+<section id="maj" class="l" hidden><h2 id="mat"></h2><ul id="man"></ul><p class="m" id="mae" role="status" hidden></p><div class="b" id="mab"><button class="p" id="mao">Mettre à jour</button><button id="map">Plus tard</button></div></section>
+<section id="liste"></section>
+<div class="b" id="pied" hidden><button id="act">Actualiser</button><button id="dec">Se déconnecter</button></div>
+<p class="m">Aide personnelle à la pêche et au repérage. Ne pas utiliser pour la sécurité de la navigation. Photos aériennes : © IGN.</p><p class="m" id="ver">Version 1.16.0</p><p id="mrp" hidden><button id="mar"></button></p></main>
+<section id="vue" hidden><canvas id="c3" hidden aria-hidden="true"></canvas><canvas id="cv" aria-label="Carte des profondeurs"></canvas><div id="cred" hidden>© IGN</div><div id="leg" hidden><b id="legt"></b><i></i><span>faible</span><span>forte</span></div>
+<i id="ins"></i>
+<div id="zone"><div id="sur"><div id="menu" hidden><div id="fds" role="group" aria-label="Colorer selon"><button id="fz" aria-pressed="true">Profondeur</button><button id="fa" aria-pressed="false">Dureté</button><button id="fb" aria-pressed="false">Végétation</button></div><p id="fdn">Pour voir la dureté et la végétation, renvoyez ce projet depuis l'ordinateur, puis mettez la carte à jour.</p><button id="pho" aria-pressed="false">Photo aérienne</button><button id="fon" aria-pressed="true">Couleurs</button><button id="sib" aria-pressed="false" hidden>Side Imaging</button><button id="b3" aria-pressed="false">Vue 3D</button><button id="cad">Tout voir</button><button id="bniv">Niveau de l'eau<span id="nv2"></span></button><button id="btr">Traces</button><button id="breg">Réglage carte</button></div><button id="tra" aria-pressed="false" aria-label="Enregistrer ma trace"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="5" cy="19" r="2.6"/><circle cx="19" cy="5" r="2.6"/><path d="M7.6 19H16a3.5 3.5 0 0 0 0-7H8a3.5 3.5 0 0 1 0-7h8.4"/></svg></button><button id="gps" aria-pressed="false" aria-label="Recentrer sur ma position"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/><path d="M12 1.5V5M12 19v3.5M1.5 12H5M19 12h3.5"/></svg></button><div id="pt" hidden></div></div>
+<div id="haut"><button id="ret">Cartes</button><div id="prof">–</div><div id="etat" role="status"></div><button id="mb" aria-label="Menu de la carte" aria-expanded="false" aria-controls="menu"><i></i></button></div></div>
+<dialog id="reg" aria-labelledby="regt"><form id="rf" novalidate><h2 id="regt" tabindex="-1" autofocus>Réglage carte</h2>
+<label class="r">Intervalle des isobathes (m)<input id="rst" inputmode="decimal" autocomplete="off"></label>
+<label class="r">Couleurs à partir de (m)<input id="rmn" inputmode="decimal" autocomplete="off"></label>
+<label class="r">Couleurs jusqu'à (m)<input id="rmx" inputmode="decimal" autocomplete="off"></label>
+<div class="r" id="rpo"><label for="pom">Portée autour du bateau (m)</label><span><input type="checkbox" id="por" aria-label="Afficher la portée"><input id="pom" inputmode="decimal" autocomplete="off"></span></div>
+<label id="rel" hidden>Relief de la vue 3D <output id="exo"></output><input type="range" id="ex" min="1" max="60" step="1"></label>
+<label id="reau" class="r" hidden>Surface de l'eau<input type="checkbox" id="eau"></label>
+<p id="rerr" role="alert" hidden></p>
+<div class="b"><button class="p" id="rok">Appliquer</button><button type="button" id="rfe">Fermer</button></div><div class="b"><button type="button" id="rde">Reprendre les réglages de l'ordinateur</button></div></form></dialog>
+<dialog id="trs" aria-labelledby="trt"><h2 id="trt" tabindex="-1" autofocus>Traces</h2><div id="tl"></div><p class="m" id="tvi">Aucune trace sur cette carte. Touchez le bouton itinéraire, au-dessus de la mire, pour enregistrer votre parcours.</p><div class="b"><button class="p" id="tfe">Fermer</button></div></dialog>
+<template id="tbo"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 4h14v16H5z" fill="currentColor" fill-opacity=".28" stroke="none"/><path d="M12 3.5v17"/><path d="M5 4v16M19 4v16" stroke-dasharray="1.5 4"/></svg></template>
+<template id="tpo"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6.5h16M9 6.5V4h6v2.5M6.5 6.5l1 13.5h9l1-13.5M10 10.5v6M14 10.5v6"/></svg></template>
+<dialog id="niv" aria-labelledby="nivt"><h2 id="nivt">Niveau de l'eau</h2><p class="m">À 0, l'eau arrive à la rive tracée. En négatif, le lac est plus bas ; en positif, plus haut. Les profondeurs, les isobathes et les couleurs s'adaptent.</p><div class="pm"><button id="nm" aria-label="Baisser de 10 centimètres">−</button><b id="nv"></b><button id="np" aria-label="Monter de 10 centimètres">+</button></div><div class="b"><button class="p" id="nfe">Fermer</button></div></dialog></section>
+<script src="app.js"></script></body></html>

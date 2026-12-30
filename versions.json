@@ -1,0 +1,66 @@
+{
+ "carto": 1,
+ "windows": {
+  "version": "1.15.0",
+  "coquille": "1.15.0",
+  "sha256": "42f75ab46a4c05783dff388374685e5ca4762ee7f36dc8c6277aa1a1ce6831c6",
+  "notes": [
+   "Bouton « Exporter pour partager » : une copie du projet sans dates ni adresse de serveur",
+   "Mises à jour proposées directement dans le programme"
+  ]
+ },
+ "serveur": {
+  "version": "1.16.0",
+  "notes": [
+   "Le bouton Retour d’Android ferme une fenêtre à la fois",
+   "Mises à jour en un bouton depuis la page d’accueil"
+  ],
+  "fichiers": [
+   {
+    "n": "index.html",
+    "de": "serveur/index.html.txt",
+    "sha256": "fc6cf98b88a455ad90658225bcfe92abbe645c76f2c8a7588a780269fcf504d8"
+   },
+   {
+    "n": "app.js",
+    "de": "serveur/app.js.txt",
+    "sha256": "b7a0a4034a2e08348c64b862913796b7d803b56fe735581a7284149f659af5ee"
+   },
+   {
+    "n": "titre.webp",
+    "de": "serveur/titre.webp",
+    "sha256": "a174e36871aa0ec25e06e0f3ab0de7cdfce7598b878b4a51b1a1a9982f40ad2f"
+   },
+   {
+    "n": "manifest.webmanifest",
+    "de": "serveur/manifest.webmanifest.txt",
+    "sha256": "d0783b2ce38165c7e373256cd91ba42ca535be4aa4212c706ed6beb5907391cb"
+   },
+   {
+    "n": "icone-180.png",
+    "de": "serveur/icone-180.png",
+    "sha256": "4ab3ff0beb5b9ed0fe48f433b092e2c566982224049018a5f36a70fabd9a0209"
+   },
+   {
+    "n": "icone-192.png",
+    "de": "serveur/icone-192.png",
+    "sha256": "ef4651e3dff7f6231163047a75c1d63fe6b38379db8e669c8bccf487d5b92ee5"
+   },
+   {
+    "n": "icone-512.png",
+    "de": "serveur/icone-512.png",
+    "sha256": "69f3d4163373e69580d1292a10f2af3b2c145e9c6a78c36dfabe6502ca1eeffb"
+   },
+   {
+    "n": "api/index.php",
+    "de": "serveur/api-index.php.txt",
+    "sha256": "ab94a965fa4ae22868007efce484ea243326142314539bcb00f5663ad5ee6f51"
+   },
+   {
+    "n": "sw.js",
+    "de": "serveur/sw.js.txt",
+    "sha256": "a4586bb51e31ea2711da3f68f56485817d17e52b295381c845f47ace2ad345a7"
+   }
+  ]
+ }
+}

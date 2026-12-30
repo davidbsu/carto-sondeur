@@ -1,0 +1,331 @@
+<?php
+/* Carto sondeur : serveur de projets, un seul compte. PHP 7.4 ou plus récent, sans base de données.
+   Mot de passe et jetons ne sont jamais enregistrés en clair. */
+declare(strict_types=1);
+error_reporting(E_ALL);
+ini_set('display_errors', '0');
+
+const MAX_ENVOI = 40 * 1024 * 1024;
+const MAX_CLAIR = 90 * 1024 * 1024;
+const DUREE_JETON = 180 * 86400;
+/* page publique où sont déposées les nouvelles versions */
+const SITE_MAJ = 'https://davidbsu.github.io/carto-sondeur/';
+
+header('Cache-Control: no-store');
+header('X-Content-Type-Options: nosniff');
+/* Le programme Windows ouvre un fichier local : son origine est « null ». Sans cookie, le jeton
+   d'en-tête est la seule preuve d'identité, un autre site ne peut donc rien faire à votre place. */
+header('Access-Control-Allow-Origin: *');
+header('Access-Control-Allow-Headers: X-Carto-Jeton, Content-Type');
+header('Access-Control-Allow-Methods: GET, POST, DELETE, OPTIONS');
+header('Access-Control-Expose-Headers: X-Carto-Rev');
+header('Access-Control-Max-Age: 86400');
+if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') { http_response_code(204); exit; }
+
+function repondre(array $d, int $code = 200): void {
+    http_response_code($code);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($d, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    exit;
+}
+function refuser(string $m, int $code): void { repondre(['erreur' => $m], $code); }
+set_exception_handler(function (Throwable $e): void {
+    error_log('Carto sondeur : ' . $e->getMessage());
+    refuser('Erreur du serveur.', 500);
+});
+
+$local = in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true);
+$https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
+if (!$https && !$local) refuser('Connexion HTTPS obligatoire.', 403);
+
+$code = (string) require __DIR__ . '/code.php';
+if (strlen($code) < 12) refuser('Le fichier code.php est absent ou incomplet.', 500);
+
+/* Données rangées hors du site si l'hébergeur le permet, sinon dans un dossier interdit d'accès. */
+function dossier(string $code): string {
+    $nom = 'carto-donnees-' . substr(hash('sha256', $code), 0, 20);
+    $dedans = __DIR__ . '/' . $nom;
+    /* chez Hostinger, même un sous-domaine est dans public_html : on remonte au-dessus */
+    $base = preg_match('#^(.+?)/public_html(/|$)#', __DIR__, $q) ? $q[1] : dirname((string) ($_SERVER['DOCUMENT_ROOT'] ?? __DIR__));
+    $dehors = $base . '/' . $nom;
+    foreach ([$dedans, $dehors] as $d) if (@is_dir($d . '/p')) return $d;
+    foreach ([$dehors, $dedans] as $d) {
+        if (@mkdir($d . '/p', 0700, true)) {
+            @file_put_contents($d . '/.htaccess', "Require all denied\n");
+            @file_put_contents($d . '/index.html', '');
+            return $d;
+        }
+    }
+    throw new RuntimeException('Dossier de données impossible à créer');
+}
+$D = dossier($code);
+
+function lire(string $f): array {
+    global $D;
+    $t = @file_get_contents("$D/$f.json");
+    $j = $t === false ? null : json_decode($t, true);
+    return is_array($j) ? $j : [];
+}
+function ecrireFichier(string $chemin, string $contenu): void {
+    $tmp = $chemin . '.' . bin2hex(random_bytes(6)) . '.tmp';
+    if (file_put_contents($tmp, $contenu) !== strlen($contenu) || !rename($tmp, $chemin)) {
+        @unlink($tmp);
+        throw new RuntimeException('Écriture impossible');
+    }
+}
+/* lecture puis écriture sans qu'une autre demande s'intercale */
+function modifier(callable $f) {
+    global $D;
+    $v = fopen("$D/verrou", 'c');
+    if (!$v || !flock($v, LOCK_EX)) throw new RuntimeException('Verrou impossible');
+    try { return $f(); } finally { flock($v, LOCK_UN); fclose($v); }
+}
+function ecrire(string $f, array $d): void {
+    global $D;
+    ecrireFichier("$D/$f.json", json_encode($d, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR));
+}
+function corps(): array {
+    $t = (string) file_get_contents('php://input', false, null, 0, 20000);
+    $j = json_decode($t, true);
+    return is_array($j) ? $j : [];
+}
+function texte(array $c, string $k, int $max): string {
+    $v = $c[$k] ?? '';
+    return is_string($v) ? mb_substr($v, 0, $max) : '';
+}
+
+/* Freine les essais : 5 par adresse et 60 en tout, par quart d'heure. L'essai est compté avant d'être vérifié. */
+function essai(): string {
+    global $code;
+    $ip = substr(hash_hmac('sha256', $_SERVER['REMOTE_ADDR'] ?? '', $code), 0, 24);
+    modifier(function () use ($ip): void {
+        $e = lire('echecs'); $t = time(); $tout = 0;
+        foreach ($e as $k => $l) { $l = array_values(array_filter((array) $l, fn($x) => $x > $t - 900)); if ($l) { $e[$k] = $l; $tout += count($l); } else unset($e[$k]); }
+        if (count($e[$ip] ?? []) >= 5 || $tout >= 60) refuser('Trop d\'essais. Attendez un quart d\'heure.', 429);
+        $e[$ip][] = $t;
+        ecrire('echecs', $e);
+    });
+    return $ip;
+}
+function reussi(string $ip): void { modifier(function () use ($ip): void { $e = lire('echecs'); unset($e[$ip]); ecrire('echecs', $e); }); }
+function jeton(string $appareil): string {
+    $j = bin2hex(random_bytes(32));
+    modifier(function () use ($j, $appareil): void {
+        $l = array_filter(lire('jetons'), fn($x) => ($x['fin'] ?? 0) > time());
+        if (count($l) >= 20) { uasort($l, fn($a, $b) => $a['fin'] <=> $b['fin']); array_shift($l); }
+        $l[hash('sha256', $j)] = ['fin' => time() + DUREE_JETON, 'nom' => $appareil];
+        ecrire('jetons', $l);
+    });
+    return $j;
+}
+function connecte(): string {
+    $h = hash('sha256', (string) ($_SERVER['HTTP_X_CARTO_JETON'] ?? ''));
+    $l = lire('jetons');
+    if (!isset($l[$h]) || $l[$h]['fin'] < time()) refuser('Reconnectez-vous.', 401);
+    if ($l[$h]['fin'] < time() + DUREE_JETON - 86400) modifier(function () use ($h): void { $l = lire('jetons'); if (isset($l[$h])) { $l[$h]['fin'] = time() + DUREE_JETON; ecrire('jetons', $l); } });
+    return $h;
+}
+function ident(): string {
+    $id = $_GET['id'] ?? '';
+    if (!is_string($id) || !preg_match('/^[0-9a-f]{16}$/D', $id)) refuser('Projet inconnu.', 404);
+    return $id;
+}
+/* contenu compressé : on vérifie qu'il se décompresse, sans dépasser la limite, et qu'il a le bon début */
+function verifier(string $gz, string $debut): void {
+    /* par petits morceaux : la limite est vérifiée au fur et à mesure */
+    $z = substr($gz, 0, 2) === "\x1f\x8b" ? inflate_init(ZLIB_ENCODING_GZIP) : false;
+    $n = 0; $tete = ''; $fin = ''; $ok = $z !== false;
+    for ($k = 0, $l = strlen($gz); $ok && $k < $l; $k += 4096) {
+        $t = @inflate_add($z, substr($gz, $k, 4096), $k + 4096 >= $l ? ZLIB_FINISH : ZLIB_SYNC_FLUSH);
+        if ($t === false) { $ok = false; break; }
+        $n += strlen($t);
+        if ($n > MAX_CLAIR) refuser('Projet trop lourd.', 413);
+        if (strlen($tete) < 40) $tete .= substr($t, 0, 40);
+        if ($t !== '') $fin = substr($t, -1);
+    }
+    if (!$ok || inflate_get_status($z) !== ZLIB_STREAM_END || strncmp($tete, $debut, strlen($debut)) !== 0 || $fin !== '}') refuser('Fichier de projet abîmé.', 400);
+}
+
+/* ---------- Mises à jour ---------- */
+/* télécharge en https seulement, sans dépasser la taille ; null si cela échoue */
+function chercher(string $chemin, int $max, int $delai): ?string {
+    $u = SITE_MAJ . $chemin; $t = '';
+    if (function_exists('curl_init')) {
+        $c = curl_init($u);
+        $prot = strncmp(SITE_MAJ, 'https:', 6) === 0 ? CURLPROTO_HTTPS : CURLPROTO_HTTP;
+        curl_setopt_array($c, [CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 3, CURLOPT_PROTOCOLS => $prot, CURLOPT_REDIR_PROTOCOLS => $prot,
+            CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => $delai, CURLOPT_USERAGENT => 'Carto-sondeur',
+            CURLOPT_WRITEFUNCTION => function ($c, string $m) use (&$t, $max): int { if (strlen($t) + strlen($m) > $max) return -1; $t .= $m; return strlen($m); }]);
+        $ok = curl_exec($c) !== false && curl_getinfo($c, CURLINFO_HTTP_CODE) === 200;
+        return $ok ? $t : null;
+    }
+    if (!ini_get('allow_url_fopen')) return null;
+    $x = stream_context_create(['http' => ['timeout' => $delai, 'user_agent' => 'Carto-sondeur', 'follow_location' => 0]]);
+    $t = @file_get_contents($u, false, $x, 0, $max + 1);
+    return $t !== false && strlen($t) <= $max ? $t : null;
+}
+function numero($v): bool { return is_string($v) && (bool) preg_match('/^\d{1,3}\.\d{1,3}\.\d{1,3}$/D', $v); }
+function versionPosee(): string { return preg_match("/VERSION = '([\d.]+)'/", (string) @file_get_contents(dirname(__DIR__) . '/sw.js'), $q) ? $q[1] : '0.0.0'; }
+/* ce que le site propose, ou null ; gardé une heure pour ne pas l'interroger à chaque ouverture */
+function propose(bool $neuf = false): ?array {
+    $g = lire('maj');
+    if (!$neuf && isset($g['t']) && $g['t'] > time() - (empty($g['s']) ? 600 : 3600)) return $g['s'] ?? null;
+    $j = json_decode((string) chercher('versions.json?t=' . intdiv(time(), 60), 60000, 8), true); $s = $j['serveur'] ?? null;
+    if (!is_array($s) || ($j['carto'] ?? 0) !== 1 || !numero($s['version'] ?? null) || !is_array($s['fichiers'] ?? null)) $s = null;
+    ecrire('maj', ['t' => time(), 's' => $s]);
+    return $s;
+}
+/* seuls ces fichiers peuvent être remplacés : ni code.php, ni .htaccess, ni les cartes, ni la photo d'accueil choisie par le propriétaire */
+function remplacable($n): bool { return $n === 'api/index.php' || (is_string($n) && $n !== 'fond.jpg' && (bool) preg_match('/^[a-z0-9-]{1,40}\.(js|html|css|webp|png|jpg|webmanifest)$/D', $n)); }
+/* le fichier sw.js passe en dernier : c'est lui qui annonce la nouvelle version aux téléphones */
+function poser(array $f): void {
+    uksort($f, fn($x, $y) => ($x === 'sw.js') <=> ($y === 'sw.js'));
+    foreach ($f as $n => $t) {
+        $c = dirname(__DIR__) . '/' . $n; ecrireFichier($c, $t); @chmod($c, 0644);
+        if (function_exists('opcache_invalidate')) @opcache_invalidate($c, true);
+    }
+}
+
+$a = is_string($_GET['a'] ?? null) ? $_GET['a'] : '';
+$m = $_SERVER['REQUEST_METHOD'];
+
+if ($a === 'ping' && $m === 'GET') repondre(['carto' => 1, 'compte' => (bool) lire('compte')]);
+
+if ($a === 'creer' && $m === 'POST') {
+    $ip = essai(); $c = corps();
+    if (!hash_equals(strtoupper($code), strtoupper(trim(texte($c, 'code', 40))))) refuser('Code d\'installation incorrect.', 403);
+    $nom = trim(texte($c, 'nom', 60)); $mdp = texte($c, 'mdp', 200);
+    if ($nom === '') refuser('Choisissez un identifiant.', 400);
+    if (mb_strlen($mdp) < 10) refuser('Le mot de passe doit avoir au moins 10 caractères.', 400);
+    $hash = password_hash(hash('sha256', $mdp), PASSWORD_DEFAULT);
+    modifier(function () use ($nom, $hash): void {
+        if (lire('compte')) refuser('Le compte existe déjà.', 409);
+        ecrire('compte', ['nom' => $nom, 'hash' => $hash]);
+    });
+    reussi($ip);
+    repondre(['jeton' => jeton(texte($c, 'appareil', 60)), 'nom' => $nom]);
+}
+
+if ($a === 'connexion' && $m === 'POST') {
+    $ip = essai(); $c = corps(); $u = lire('compte');
+    /* même durée, que l'identifiant soit bon ou non */
+    $ok = password_verify(hash('sha256', texte($c, 'mdp', 200)), $u['hash'] ?? '$2y$10$abcdefghijklmnopqrstuuKQ1v0Zr2m3p4q5r6s7t8u9v0w1x2y3z');
+    $bon = isset($u['nom']) && hash_equals(mb_strtolower($u['nom']), mb_strtolower(trim(texte($c, 'nom', 60))));
+    if (!$ok || !$bon) refuser('Identifiant ou mot de passe incorrect.', 403);
+    reussi($ip);
+    repondre(['jeton' => jeton(texte($c, 'appareil', 60)), 'nom' => $u['nom']]);
+}
+
+$moi = connecte();
+
+if ($a === 'deconnexion' && $m === 'POST') {
+    $tous = !empty(corps()['tous']);
+    modifier(function () use ($moi, $tous): void { $l = $tous ? [] : lire('jetons'); unset($l[$moi]); ecrire('jetons', $l); });
+    repondre(['ok' => true]);
+}
+
+if ($a === 'version' && $m === 'GET') {
+    $v = versionPosee(); $s = propose(); $r = ['version' => $v];
+    if ($s && version_compare($s['version'], $v, '>')) $r['nouvelle'] = ['version' => $s['version'], 'notes' => array_slice(array_values(array_filter((array) ($s['notes'] ?? []), 'is_string')), 0, 8)];
+    $av = lire('avant'); if (numero($av['version'] ?? null)) $r['avant'] = $av['version'];
+    repondre($r);
+}
+
+if ($a === 'maj' && $m === 'POST') {
+    ignore_user_abort(true); @set_time_limit(180);
+    $s = propose(true); $v = versionPosee();
+    if (!$s) refuser('Le site des mises à jour ne répond pas. Réessayez plus tard.', 502);
+    if (!version_compare($s['version'], $v, '>')) refuser('Vous avez déjà la dernière version.', 409);
+    /* on télécharge et on vérifie tout avant de toucher au moindre fichier */
+    $f = [];
+    foreach (array_slice($s['fichiers'], 0, 30) as $x) {
+        $n = $x['n'] ?? null; $de = $x['de'] ?? null; $h = $x['sha256'] ?? null;
+        if (!remplacable($n) || !is_string($de) || !preg_match('#^serveur/[a-z0-9.-]{1,60}$#D', $de) || !is_string($h)) refuser('La mise à jour n\'est pas valable. Rien n\'a été changé.', 502);
+        $t = chercher($de . '?v=' . $s['version'], 5000000, 40);
+        if ($t === null || !hash_equals($h, hash('sha256', $t))) refuser('Un fichier est arrivé incomplet. Rien n\'a été changé. Réessayez dans quelques minutes.', 502);
+        $f[$n] = $t;
+    }
+    if (!isset($f['sw.js']) || strpos($f['sw.js'], "VERSION = '" . $s['version'] . "'") === false) refuser('La mise à jour n\'est pas valable. Rien n\'a été changé.', 502);
+    foreach (array_keys($f) as $n) {
+        $c = dirname(__DIR__) . '/' . $n;
+        if (!is_writable(dirname($c)) || (is_file($c) && !is_writable($c))) refuser('Votre hébergement n\'autorise pas le remplacement des fichiers. Déposez-les à la main.', 500);
+    }
+    modifier(function () use ($f, $v, $D): void {
+        $vieux = [];
+        foreach (array_keys($f) as $n) { $t = @file_get_contents(dirname(__DIR__) . '/' . $n); if ($t !== false) $vieux[$n] = $t; }
+        if (!is_dir("$D/avant") && !mkdir("$D/avant", 0700)) throw new RuntimeException('Copie impossible');
+        foreach ($vieux as $n => $t) ecrireFichier("$D/avant/" . strtr($n, '/', '_') . '.txt', $t);
+        ecrire('avant', ['version' => $v, 'fichiers' => array_keys($vieux)]);
+        try { poser($f); } catch (Throwable $e) { poser($vieux); refuser('Le remplacement a échoué. L\'ancienne version a été remise.', 500); }
+    });
+    repondre(['version' => $s['version']]);
+}
+
+if ($a === 'restaurer' && $m === 'POST') {
+    $v = modifier(function () use ($D): string {
+        $av = lire('avant'); $f = [];
+        if (!numero($av['version'] ?? null)) refuser('Aucune version précédente n\'est gardée.', 404);
+        foreach ((array) ($av['fichiers'] ?? []) as $n) {
+            $t = remplacable($n) ? @file_get_contents("$D/avant/" . strtr($n, '/', '_') . '.txt') : false;
+            if ($t === false) refuser('La copie de la version précédente est incomplète. Rien n\'a été changé.', 500);
+            $f[$n] = $t;
+        }
+        poser($f); ecrire('avant', []);
+        return $av['version'];
+    });
+    repondre(['version' => $v]);
+}
+
+if ($a === 'projets' && $m === 'GET') {
+    $l = [];
+    foreach (lire('projets') as $id => $p) $l[] = ['id' => (string) $id] + $p;
+    usort($l, fn($x, $y) => $y['maj'] <=> $x['maj']);
+    repondre(['projets' => $l]);
+}
+
+if (($a === 'projet' || $a === 'carte') && $m === 'GET') {
+    $id = ident(); $l = lire('projets'); $f = "$D/p/$id.$a.gz";
+    if (!isset($l[$id]) || !is_file($f)) refuser('Projet inconnu.', 404);
+    header('Content-Type: application/octet-stream');
+    header('X-Carto-Rev: ' . (int) $l[$id]['rev']);
+    header('Content-Length: ' . filesize($f));
+    readfile($f);
+    exit;
+}
+
+/* Envoi : longueur + infos JSON, longueur + projet compressé, puis carte compressée */
+if ($a === 'projet' && $m === 'POST') {
+    if ((int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > MAX_ENVOI) refuser('Projet trop lourd.', 413);
+    $b = (string) file_get_contents('php://input', false, null, 0, MAX_ENVOI + 1);
+    $n = strlen($b);
+    if ($n > MAX_ENVOI) refuser('Projet trop lourd.', 413);
+    $l1 = $n >= 8 ? unpack('N', $b)[1] : 0;
+    if ($l1 < 2 || $l1 > 5000 || $n < 8 + $l1) refuser('Envoi incomplet.', 400);
+    $i = json_decode(substr($b, 4, $l1), true);
+    $l2 = unpack('N', substr($b, 4 + $l1, 4))[1];
+    if (!is_array($i) || $l2 < 20 || $n < 8 + $l1 + $l2 + 20) refuser('Envoi incomplet.', 400);
+    $projet = substr($b, 8 + $l1, $l2); $carte = substr($b, 8 + $l1 + $l2); unset($b);
+    verifier($projet, '{"carto":1,'); verifier($carte, '{"carte":1,');
+    $nom = trim((string) preg_replace('/[\x00-\x1f\x7f]+/u', ' ', texte($i, 'nom', 80)));
+    if ($nom === '') refuser('Donnez un nom au projet.', 400);
+    $r = modifier(function () use ($i, $projet, $carte, $nom, $D): array {
+        $l = lire('projets'); $id = $i['id'] ?? '';
+        $neuf = !is_string($id) || !preg_match('/^[0-9a-f]{16}$/D', $id) || !isset($l[$id]);
+        if ($neuf) { if (count($l) >= 300) refuser('Trop de projets sur le serveur.', 409); $id = bin2hex(random_bytes(8)); }
+        elseif (empty($i['forcer']) && (int) ($i['rev'] ?? 0) !== (int) $l[$id]['rev'])
+            repondre(['erreur' => 'Une version plus récente est déjà en ligne.', 'conflit' => true, 'maj' => $l[$id]['maj']], 409);
+        ecrireFichier("$D/p/$id.projet.gz", $projet);
+        ecrireFichier("$D/p/$id.carte.gz", $carte);
+        $l[$id] = ['nom' => $nom, 'rev' => $neuf ? 1 : (int) $l[$id]['rev'] + 1, 'maj' => time(), 'sondes' => max(0, (int) ($i['sondes'] ?? 0)), 'taille' => strlen($carte)];
+        ecrire('projets', $l);
+        return ['id' => $id] + $l[$id];
+    });
+    repondre($r);
+}
+
+if ($a === 'projet' && $m === 'DELETE') {
+    $id = ident();
+    modifier(function () use ($id, $D): void { $l = lire('projets'); if (!isset($l[$id])) refuser('Projet inconnu.', 404); unset($l[$id]); ecrire('projets', $l); @unlink("$D/p/$id.projet.gz"); @unlink("$D/p/$id.carte.gz"); });
+    repondre(['ok' => true]);
+}
+refuser('Demande inconnue.', 404);
