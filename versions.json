@@ -1,17 +1,20 @@
 {
  "carto": 1,
  "windows": {
-  "version": "1.17.0",
+  "version": "1.17.2",
   "coquille": "1.15.0",
-  "sha256": "51f8bccb317439b02aafb9f52cfff2a5419fbbb37b4d8f03cd6b78656b37f808",
+  "sha256": "a9622bf331179d07347485b6826b86bb56be9e91292145b3b6fe8285bf6a573b",
   "notes": [
+   "Correction : choisir le symbole d’un waypoint n’efface plus le nom saisi",
+   "Symboles « Souche » et « Bois » de l’Helix",
    "Waypoints du sondeur : chargez DATA.HWR pour les voir sur la carte, en 2D et en 3D",
    "Bouton « Waypoint » : créez les vôtres et exportez-les pour l’Helix"
   ]
  },
  "serveur": {
-  "version": "1.17.0",
+  "version": "1.17.1",
   "notes": [
+   "Symboles « Souche » et « Bois » de l’Helix",
    "Les waypoints préparés sur l’ordinateur s’affichent sur la carte, en 2D et en 3D",
    "Touchez un waypoint pour voir sa profondeur, sa distance et sa direction"
   ],
@@ -19,12 +22,12 @@
    {
     "n": "index.html",
     "de": "serveur/index.html.txt",
-    "sha256": "f83d6bc11fa6226f498378dca23ced1cb746c9f6c68616138afb22adb29491ba"
+    "sha256": "c7d17cef0e9a6f4a716cefde22bae215f838a67cc8342ca06e8a0d70c3bd8165"
    },
    {
     "n": "app.js",
     "de": "serveur/app.js.txt",
-    "sha256": "265fb21fa6e9a5a870f4cb9b6716bc91bcaaf57583991be5914979f830dcb954"
+    "sha256": "3b38e73e75db3a373f2e3f2049e4b1173b65ebe642ad3760b11382ffabce2c6d"
    },
    {
     "n": "titre.webp",
@@ -59,7 +62,7 @@
    {
     "n": "sw.js",
     "de": "serveur/sw.js.txt",
-    "sha256": "65ad56131f264d8334751937fe8d37e58500abe8e605a200e7c5245f6a6cef4e"
+    "sha256": "14ba2225700082649061592d207bc7dada34704a9b35717f8c487fe627b54277"
    }
   ]
  }
