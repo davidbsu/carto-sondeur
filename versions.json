@@ -1,31 +1,34 @@
 {
  "carto": 1,
  "windows": {
-  "version": "1.18.0",
-  "coquille": "1.15.0",
-  "sha256": "6ea246808caaf86f66ee73c791ad295e6c45196e3c4e05d691b74384fbc9a36b",
+  "version": "1.20.0",
+  "coquille": "1.20.0",
+  "sha256": "fd60b03ae25560c3e2880de02a46727d00b11314b70ecf861241ecea30bed216",
   "notes": [
-   "Les waypoints créés sur le téléphone arrivent dans le projet : vous pouvez les modifier et les exporter pour l’Helix",
-   "Waypoints du sondeur : chargez DATA.HWR pour les voir sur la carte, en 2D et en 3D"
+   "Versions précédentes : chaque enregistrement garde la version remplacée, à rouvrir depuis le menu Fichier",
+   "Zones à compléter : la carte hachure les endroits trop loin d’une sonde",
+   "Recherche de postes : profondeur, dureté, végétation et cassures combinées",
+   "Profil : la coupe du fond entre deux points",
+   "Préférences (Windows : menu Fichier ; Mac : Réglages, menu Carto sondeur) : dossiers, réglages d’une nouvelle carte, apparence"
   ]
  },
  "serveur": {
-  "version": "1.18.0",
+  "version": "1.19.0",
   "notes": [
-   "Nouveau bouton repère : créez un waypoint à la position du bateau, même sans réseau",
-   "Menu « Waypoints » : affichez, masquez ou effacez chaque waypoint",
-   "Vos waypoints sont envoyés au serveur pour être repris sur l’ordinateur"
+   "Rejoindre un waypoint ou un point choisi : distance et direction, même sans réseau",
+   "Zones à compléter : elles s’effacent là où vous passez en enregistrant votre trace",
+   "Postes trouvés sur l’ordinateur, affichés sur la carte"
   ],
   "fichiers": [
    {
     "n": "index.html",
     "de": "serveur/index.html.txt",
-    "sha256": "92d968237fda2fc19dbc4c6b323fb5ecb4694e6710619cee8089d5299aed759a"
+    "sha256": "5fa9cbff1f4e7d20e656b3a99c3a1ab2cebe8544bdf42416a5c045d87e0b1e2a"
    },
    {
     "n": "app.js",
     "de": "serveur/app.js.txt",
-    "sha256": "6893e2af2cbcb846e78dda5e939794efcedd0ee69742e8d6456c2862eb66b146"
+    "sha256": "3da944a668f942d8b50b06af3c3bd619041b4a559aaf43e6f8fe916a8c7f33ef"
    },
    {
     "n": "titre.webp",
@@ -60,7 +63,7 @@
    {
     "n": "sw.js",
     "de": "serveur/sw.js.txt",
-    "sha256": "f903694ba65e128853355d7e53231a4c9be92f346b1ccbe22d169080faeb73e0"
+    "sha256": "32edb417c5d1dc61873015cf8acd7b0dd254d62e1c27a64e643484ba0e5211fa"
    }
   ]
  }

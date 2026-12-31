@@ -170,7 +170,7 @@ function ouvrir(k) {
   let m = 0; for (let i = 0; i < Z.length; i++) if (Z[i] > m) m = Z[i]; fondM = m / 100;
   C.lignes ||= C.iso.map(([l, f, p]) => { const o = []; let x = 0, y = 0, L = 0; for (let i = 0; i < p.length; i += 2) { x += p[i]; y += p[i + 1]; if (o.length) L += Math.hypot(p[i], p[i + 1]) / 10; o.push([x / 10, y / 10]); } return { l, z: l, r: !l, f, p: o, L }; });
   niv = borne(parseFloat(mem.get('carto-niv-' + k.id)) || 0);
-  R = { st: C.st, mn: C.pal.mn, mx: C.pal.mx }; try { const q = JSON.parse(mem.get('carto-reg-' + k.id)); if (q && q.st > 0 && q.mx > q.mn) R = { st: q.st, mn: q.mn, mx: q.mx }; } catch (e) { } const av = !!(C.fonds && (C.fonds.a || C.fonds.b)); $('fds').hidden = !av; $('fdn').hidden = av; $('fa').disabled = !C.fonds?.a; $('fb').disabled = !C.fonds?.b; choixFond('z'); if (!fond) { fond = true; presse('fon', true); } dessinFond(); lignes(); preparerSI();
+  R = { st: C.st, mn: C.pal.mn, mx: C.pal.mx }; try { const q = JSON.parse(mem.get('carto-reg-' + k.id)); if (q && q.st > 0 && q.mx > q.mn) R = { st: q.st, mn: q.mn, mx: q.mx }; } catch (e) { } const av = !!(C.fonds && (C.fonds.a || C.fonds.b)); $('fds').hidden = !av; $('fdn').hidden = av; $('fa').disabled = !C.fonds?.a; $('fb').disabled = !C.fonds?.b; choixFond('z'); if (!fond) { fond = true; presse('fon', true); } dessinFond(); lignes(); preparerSI(); preparerM(); reprendreCible();
   point = null; tuiles = new Map(); $('pt').hidden = true; menu(false); $('acc').hidden = true; $('vue').hidden = false; ph = true; presse('pho', true); $('cred').hidden = false; niveau(); taille(); chargerW(k); tout(); haut(); chargerT(k); if (!suivi) localiser();
 }
 $('ret').onclick = () => { envoyerW(); menu(false); mode3(false); liberer3(); arreter(); $('vue').hidden = true; $('acc').hidden = false; for (const t of tuiles.values()) if (t.src) URL.revokeObjectURL(t.src); tuiles.clear(); K = C = Z = img = null; info(''); lister(); };
@@ -280,11 +280,11 @@ $('wpf').onsubmit = async e => {
   $('wpn').close(); if (K !== k) return; WT.push(w); if (!wpv) { wpv = true; mem.set('carto-wp', null); } if (point && !point.n) { point = null; $('pt').hidden = true; } trierW(); haut(); dessiner(); navigator.storage?.persist?.().catch(() => { }); envoyerW();
 };
 function listerW() {
-  const ligne = (w, n, sous, vis, bas, sup) => { const r = el('div', null, 'tr'), b = bouton(null, () => { const v = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', v); bas(v); if (v && !wpv) { wpv = true; mem.set('carto-wp', null); listerW(); } trierW(); haut(); dessiner(); }, 'tv'), x = el('span', n); x.append(el('small', sous)); b.append(dessinS(w[3], coW(w)), x); b.setAttribute('aria-pressed', vis); r.append(b);
+  const ligne = (w, n, sous, vis, bas, ou, sup) => { const r = el('div', null, 'tr'), b = bouton(null, () => { const v = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', v); bas(v); if (v && !wpv) { wpv = true; mem.set('carto-wp', null); listerW(); } trierW(); haut(); dessiner(); }, 'tv'), x = el('span', n); x.append(el('small', sous)); b.append(dessinS(w[3], coW(w)), x); b.setAttribute('aria-pressed', vis); const j = bouton(null, () => { $('wps').close(); viser({ n, la: ou[0], lo: ou[1] }); }, 'tp'); j.append($('tci').content.cloneNode(true)); j.setAttribute('aria-label', 'Rejoindre ' + n); r.append(b, j);
     if (sup) { let sur = 0; const p = bouton(null, () => { if (!sur) { p.classList.add('sur'); p.textContent = 'Effacer ?'; sur = setTimeout(() => { sur = 0; p.classList.remove('sur'); p.replaceChildren($('tpo').content.cloneNode(true)); }, 4000); return; } clearTimeout(sur); sup(); }, 'tp'); p.append($('tpo').content.cloneNode(true)); p.setAttribute('aria-label', 'Effacer ' + n); r.append(p); } return r; };
   const T = WT.filter(w => !w.x).sort((a, b) => b.t - a.t), P = (C.wp || []).slice().sort((a, b) => a[2].localeCompare(b[2], 'fr', { numeric: true })), hautL = $('wsl').scrollTop;
-  $('wsl').replaceChildren(...T.map(w => ligne([0, 0, w.n, w.ic, 0], w.n, `${symb(w.ic)}, ${w.e ? 'envoyé' : 'pas encore envoyé'}`, w.vis, v => { w.vis = v; bdw('readwrite', o => o.put({ ...w })).catch(() => { }); }, () => { w.x = true; bdw('readwrite', o => o.put({ ...w })).then(() => envoyerW()).catch(() => { }); trierW(); listerW(); haut(); dessiner(); })),
-    ...P.map(w => ligne(w, w[2], `${symb(w[3])}, ${w[4] ? 'du sondeur' : 'de l\'ordinateur'}`, !WC.has(cleW(w)), v => { v ? WC.delete(cleW(w)) : WC.add(cleW(w)); mem.set('carto-wpc-' + K.id, WC.size ? JSON.stringify([...WC]) : null); })));
+  $('wsl').replaceChildren(...T.map(w => ligne([0, 0, w.n, w.ic, 0], w.n, `${symb(w.ic)}, ${w.e ? 'envoyé' : 'pas encore envoyé'}`, w.vis, v => { w.vis = v; bdw('readwrite', o => o.put({ ...w })).catch(() => { }); }, [w.la, w.lo], () => { w.x = true; if (cible?.n === w.n) viser(null); bdw('readwrite', o => o.put({ ...w })).then(() => envoyerW()).catch(() => { }); trierW(); listerW(); haut(); dessiner(); })),
+    ...P.map(w => ligne(w, w[2], `${symb(w[3])}, ${w[4] ? 'du sondeur' : 'de l\'ordinateur'}`, !WC.has(cleW(w)), v => { v ? WC.delete(cleW(w)) : WC.add(cleW(w)); mem.set('carto-wpc-' + K.id, WC.size ? JSON.stringify([...WC]) : null); }, ll(w[0], w[1]))));
   $('wsl').scrollTop = hautL; $('wsv').hidden = !!(T.length + P.length); $('wsi').hidden = !P.length && wpv; $('wsi').textContent = (wpv ? '' : 'Tous sont masqués dans « Réglage carte ». ') + (P.length ? 'Ceux de l\'ordinateur et du sondeur s\'effacent depuis l\'ordinateur.' : '');
 }
 $('bws').onclick = () => { menu(false); listerW(); $('wps').showModal(); $('wst').focus(); envoyerW(); }; $('wsf').onclick = () => $('wps').close();
@@ -304,26 +304,64 @@ function rendre() {
   if (fond) { g.globalAlpha = ph ? (C.op ?? (FV ? .8 : .55)) : 1; if (!poseNappe(img, r, false, 150)) dessiner(); g.globalAlpha = 1; }
   dessinSI();
   if (fond && imgS) { g.globalAlpha = Math.max(.62, C.op ?? 0); if (!poseNappe(imgS, r, false, 110)) dessiner(); g.globalAlpha = 1; }
-  dessinB();
+  dessinM(); dessinB();
   g.lineJoin = 'round'; const trace = q => { g.beginPath(); q.p.forEach((p, i) => i ? g.lineTo(sx(p[0]), sy(p[1])) : g.moveTo(sx(p[0]), sy(p[1]))); if (q.f) g.closePath(); };
   for (const q of LI) { trace(q); const gros = Math.round(q.l / R.st) % 4 === 0; if (q.r) { g.strokeStyle = ph ? '#fff' : '#1c2430'; g.lineWidth = 2.5; } else if (q.l < 0) { g.strokeStyle = '#000'; g.lineWidth = gros ? 2 : 1.1; } else if (!q.l) { g.strokeStyle = '#06203f'; g.lineWidth = 4.5; g.stroke(); g.strokeStyle = '#7cf5ff'; g.lineWidth = 2.2; } else if (fond) { g.strokeStyle = 'rgba(6,32,63,.7)'; g.lineWidth = gros ? 1.5 : .7; } else { g.strokeStyle = 'rgba(0,0,0,.5)'; g.lineWidth = gros ? 5 : 3.6; g.stroke(); const t = teinte(q.l); g.strokeStyle = `rgb(${t.map(v => v | 0)})`; g.lineWidth = gros ? 3 : 1.8; } g.stroke(); }
   g.font = '600 14px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; const pris = [];
   for (const q of LI) if (!q.r && q.l > 0 && q.L * V.s > 150) { const p = q.p[q.p.length >> 1], a = sx(p[0]), b = sy(p[1]); if (a < 0 || b < $('ins').offsetHeight + 10 || a > cw || b > ch || pris.some(u => Math.hypot(u[0] - a, u[1] - b) < 52)) continue; pris.push([a, b]); const t = q.l.toLocaleString('fr-FR', { maximumFractionDigits: 2 }); g.lineWidth = 4; g.strokeStyle = '#eaf6fc'; g.strokeText(t, a, b); g.fillStyle = '#06203f'; g.fillText(t, a, b); }
   if (point) { const a = sx(point[0]), b = sy(point[1]); g.strokeStyle = '#fff'; g.lineWidth = 5; for (let i = 0; i < 2; i++) { g.beginPath(); g.moveTo(a - 12, b); g.lineTo(a + 12, b); g.moveTo(a, b - 12); g.lineTo(a, b + 12); g.stroke(); g.strokeStyle = '#a80f68'; g.lineWidth = 2.5; } }
-  dessinT(); dessinW();
+  dessinT(); dessinR(); dessinW();
   if (moi) { const a = sx(moi.x), b = sy(moi.y), vieux = Date.now() - moi.t > 25000, c = vieux ? '#6b6b6b' : '#a80f68'; g.fillStyle = vieux ? '#6b6b6b22' : '#a80f6822'; g.strokeStyle = c; g.lineWidth = 1.5; g.beginPath(); g.arc(a, b, Math.min(2000, Math.max(8, moi.p * V.s)), 0, 7); g.fill(); g.stroke();
     cercleP(a, b, vieux); bateau2(a, b, capDoux(), vieux); }
   let L = 10 ** Math.floor(Math.log10(110 / V.s)); for (const m of [5, 2]) if (L * m * V.s <= 120) { L *= m; break; }
   const h = $('ins').offsetHeight + 20; g.strokeStyle = '#fff'; g.lineWidth = 5; for (let i = 0; i < 2; i++) { g.beginPath(); g.moveTo(14, h - 6); g.lineTo(14, h); g.lineTo(14 + L * V.s, h); g.lineTo(14 + L * V.s, h - 6); g.stroke(); g.strokeStyle = '#1c2430'; g.lineWidth = 2; } g.textAlign = 'left'; g.lineWidth = 4; g.strokeStyle = '#fff'; const t = L >= 1000 ? L / 1000 + ' km' : L + ' m'; g.strokeText(t, 14, h + 13); g.fillStyle = '#1c2430'; g.fillText(t, 14, h + 13);
+}
+/* ---------- Rejoindre un endroit : distance et direction en ligne droite, gardées si l'application est fermée ---------- */
+let cible = null;
+const viser = q => { cible = q; if (K) mem.set('carto-cible-' + K.id, q ? JSON.stringify(q) : null); if (q && suivi == null) localiser(); point = null; $('pt').hidden = true; haut(); dessiner(); };
+function reprendreCible() { cible = null; try { const q = JSON.parse(mem.get('carto-cible-' + K.id)); if (q && isFinite(q.la) && isFinite(q.lo)) cible = q; } catch (e) { } }
+const versOu = a => { const i = Math.round((a + 360) / 45) % 8; return ['le ', 'le ', 'l\'', 'le ', 'le ', 'le ', 'l\'', 'le '][i] + CAPS[i]; };
+let angR = 0;
+function guider() {
+  $('rj').hidden = !cible; if (!cible) return; const [x, y] = xy(cible.la, cible.lo), vieux = !moi || Date.now() - moi.t > 25000; $('rjf').style.opacity = vieux ? .25 : 1;
+  if (vieux) { $('rjd').textContent = '–'; $('rjn').textContent = `${cible.n}, ${moi ? 'GPS perdu, position ancienne' : 'en attente de votre position'}`; return; }
+  const dx = x - moi.x, dy = y - moi.y, d = Math.hypot(dx, dy), a = (Math.atan2(dx, dy) / D + 360) % 360, ici = d <= Math.max(5, Math.min(15, moi.p));
+  $('rjf').style.visibility = ici ? 'hidden' : 'visible'; $('rjd').textContent = ici ? 'Vous y êtes' : dist(d); $('rjn').textContent = ici ? `${cible.n}, à ${Math.max(1, Math.round(moi.p))} m près` : `${cible.n}, vers ${versOu(a)}, en ligne droite`; tourneR();
+}
+/* la flèche suit l'orientation de l'écran : nord en haut à plat, angle de vue en 3D ; par le plus court chemin */
+function tourneR() { if (!cible || !moi) return; const [x, y] = xy(cible.la, cible.lo), a = Math.atan2(x - moi.x, y - moi.y) / D + (trois ? O.yaw / D : 0), e = ((a - angR) % 360 + 540) % 360 - 180; if (Math.abs(e) > .5) { angR += e; $('rjf').style.transform = `rotate(${angR}deg)`; } }
+function dessinR() {
+  if (!cible) return; const [x, y] = xy(cible.la, cible.lo), a = sx(x), b = sy(y); g.lineCap = 'round';
+  if (moi && Date.now() - moi.t < 25000) { g.setLineDash([2, 11]); for (const [l, c] of [[8, '#fff'], [4.5, '#a80f68']]) { g.lineWidth = l; g.strokeStyle = c; g.beginPath(); g.moveTo(sx(moi.x), sy(moi.y)); g.lineTo(a, b); g.stroke(); } g.setLineDash([]); }
+  for (const [l, c] of [[6, '#fff'], [3, '#a80f68']]) { g.lineWidth = l; g.strokeStyle = c; g.beginPath(); g.arc(a, b, 13, 0, 7); g.stroke(); }
+}
+$('rjx').onclick = () => viser(null); $('ptr').onclick = () => { if (!point) return; const [la, lo] = ll(point[0], point[1]); viser({ n: point.n || 'Point choisi', la, lo }); };
+
+/* ---------- Zones à compléter et postes, calculés par l'ordinateur : un bit par maille ---------- */
+let MZ = null, MP = null, zon = false, pos = false, calM = null;
+function masque(q, co) { if (!q || !q.b) return null; const b = atob(q.b), k = document.createElement('canvas'); k.width = q.W; k.height = q.H; const x = k.getContext('2d'), d = x.createImageData(q.W, q.H); for (let i = 0; i < q.W * q.H; i++) if (b.charCodeAt(i >> 3) >> (i & 7) & 1) d.data.set(co, ((q.H - 1 - (i / q.W | 0)) * q.W + i % q.W) * 4); x.putImageData(d, 0, 0); return { k, q }; }
+const poseM = (x, m) => { const q = m.q; x.imageSmoothingEnabled = false; x.drawImage(m.k, sx(q.x0 - q.c / 2), sy(q.y0 + (q.H - .5) * q.c), q.W * q.c * V.s, q.H * q.c * V.s); x.imageSmoothingEnabled = true; };
+function preparerM() { MZ = masque(C.zc, [0, 0, 0, 255]); MP = masque(C.po, [255, 0, 200, 255]); $('zon').hidden = !MZ; $('pos').hidden = !MP; zon = false; pos = !!MP; presse('zon', false); presse('pos', pos); }
+$('zon').onclick = () => { zon = !zon; presse('zon', zon); if (trois) $('etat').textContent = 'Les zones à compléter se voient sur la carte à plat.'; dessiner(); };
+$('pos').onclick = () => { pos = !pos; presse('pos', pos); if (trois) $('etat').textContent = 'Les postes se voient sur la carte à plat.'; dessiner(); };
+function dessinM() {
+  if (!(pos && MP) && !(zon && MZ)) return;
+  const r = Math.min(1.5, cv.width / cw), w = Math.round(cw * r), h = Math.round(ch * r); calM ||= document.createElement('canvas'); if (calM.width !== w || calM.height !== h) { calM.width = w; calM.height = h; }
+  const x = calM.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1; x.clearRect(0, 0, w, h); x.setTransform(r, 0, 0, r, 0, 0);
+  if (pos && MP) { for (const [a, b] of [[2, 0], [-2, 0], [0, 2], [0, -2], [1.4, 1.4], [-1.4, 1.4], [1.4, -1.4], [-1.4, -1.4]]) { x.save(); x.translate(a, b); poseM(x, MP); x.restore(); } x.globalCompositeOperation = 'destination-out'; x.globalAlpha = .65; poseM(x, MP); x.globalAlpha = 1; x.globalCompositeOperation = 'source-over'; g.drawImage(calM, 0, 0, cw, ch); x.clearRect(0, 0, cw, ch); }
+  if (!zon || !MZ) return; poseM(x, MZ);
+  /* une trace faite depuis cette version de la carte, et affichée, efface les zones le long de son passage */
+  x.globalCompositeOperation = 'destination-out'; x.lineCap = x.lineJoin = 'round'; x.lineWidth = 2 * MZ.q.d * V.s; for (const t of TR) if (t.vis && t.debut > K.maj * 1000) { x.beginPath(); let a = false, f = null; for (const q of t.X) { if (!q) { a = false; continue; } f = q; a ? x.lineTo(sx(q[0]), sy(q[1])) : x.moveTo(sx(q[0]), sy(q[1])); if (!a) x.lineTo(sx(q[0]) + .01, sy(q[1])); a = true; } if (t === enr && moi && moi.p <= 30 && f && a) x.lineTo(sx(moi.x), sy(moi.y)); x.stroke(); }
+  x.globalCompositeOperation = 'source-in'; x.fillStyle = 'rgba(255,255,255,.5)'; x.fillRect(0, 0, cw, ch); x.globalCompositeOperation = 'source-atop'; x.beginPath(); for (let a = -ch; a < cw; a += 11) { x.moveTo(a, 0); x.lineTo(a + ch, ch); } x.lineWidth = 3; x.strokeStyle = '#e03c00'; x.stroke(); x.globalCompositeOperation = 'source-over'; g.drawImage(calM, 0, 0, cw, ch);
 }
 /* profondeur interpolée ; null hors de la zone cartographiée */
 const profondeur = (x, y) => { const z = brut(x, y); return z == null ? null : Math.round((z + niv) * 1000) / 1000; };
 function brut(x, y) { const u = (x - C.x0) / C.c, v = (y - C.y0) / C.c, i = Math.floor(u), j = Math.floor(v); if (i < 0 || j < 0 || i >= C.W - 1 || j >= C.H - 1) return null; let s = 0, w = 0; for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const z = Z[(j + b) * C.W + i + a], p = (a ? u - i : 1 - u + i) * (b ? v - j : 1 - v + j); if (z >= 0) { s += z * p; w += p; } } return w < .5 ? null : s / w / 100; }
 const dist = d => d >= 1000 ? fr(d / 1000) + ' km' : Math.round(d) + ' m', CAPS = ['nord', 'nord-est', 'est', 'sud-est', 'sud', 'sud-ouest', 'ouest', 'nord-ouest'];
 function haut() {
-  if (!C) return; const z = moi && profondeur(moi.x, moi.y), vieux = moi && Date.now() - moi.t > 25000; $('prof').textContent = z != null && moi && !vieux ? (z < 0 ? 'À sec' : fr(z) + ' m') : '–';
+  if (!C) return; guider(); const z = moi && profondeur(moi.x, moi.y), vieux = moi && Date.now() - moi.t > 25000; $('prof').textContent = z != null && moi && !vieux ? (z < 0 ? 'À sec' : fr(z) + ' m') : '–';
   if (moi) { const [a, b, d, e] = cadre(C), q = Math.hypot(Math.max(a - moi.x, 0, moi.x - d), Math.max(b - moi.y, 0, moi.y - e)); $('etat').textContent = vieux ? 'Position ancienne, GPS perdu.' : q > 0 ? `Vous êtes à ${dist(q)} de cette carte.` : (z == null ? 'Hors de la zone relevée, ' : (z < 0 ? 'Hors de l\'eau' : mesure(moi.x, moi.y) || 'Fond estimé') + ', ') + `GPS ± ${Math.round(moi.p)} m` + (moi.v > .3 ? `, ${fr(moi.v * 3.6)} km/h` : ''); }
-  if (point) { const z = profondeur(...point), [a, b] = ll(...point); let t = (z == null ? 'Hors de la zone relevée' : z < 0 ? `À sec, ${fr(-z)} m au-dessus de l'eau` : fr(z) + ' m'); const me = mesure(...point); if (me) t += ', ' + me.toLowerCase(); if (moi && !vieux) { const dx = point[0] - moi.x, dy = point[1] - moi.y; t += `, à ${dist(Math.hypot(dx, dy))} vers ${['le ', 'le ', 'l\'', 'le ', 'le ', 'le ', 'l\'', 'le '][Math.round((Math.atan2(dx, dy) / D + 360) / 45) % 8]}${CAPS[Math.round((Math.atan2(dx, dy) / D + 360) / 45) % 8]}`; } $('pt').textContent = `${point.n || 'Point choisi'} : ${t}. ${a.toFixed(5)}, ${b.toFixed(5)}`; }
+  if (point) { const z = profondeur(...point), [a, b] = ll(...point); let t = (z == null ? 'Hors de la zone relevée' : z < 0 ? `À sec, ${fr(-z)} m au-dessus de l'eau` : fr(z) + ' m'); const me = mesure(...point); if (me) t += ', ' + me.toLowerCase(); if (moi && !vieux) { const dx = point[0] - moi.x, dy = point[1] - moi.y; t += `, à ${dist(Math.hypot(dx, dy))} vers ${['le ', 'le ', 'l\'', 'le ', 'le ', 'le ', 'l\'', 'le '][Math.round((Math.atan2(dx, dy) / D + 360) / 45) % 8]}${CAPS[Math.round((Math.atan2(dx, dy) / D + 360) / 45) % 8]}`; } $('ptt').textContent = `${point.n || 'Point choisi'} : ${t}. ${a.toFixed(5)}, ${b.toFixed(5)}`; }
 }
 /* ---------- Traces : votre parcours, gardé dans le téléphone, carte par carte ----------
    p = [latitude, longitude] ou null quand le GPS s'est interrompu ; enr = trace en cours
@@ -606,7 +644,7 @@ function rendre3() {
     G.depthMask(false); G.uniform1i(u.mode, 1); G.uniform4fv(u.u, [.85, .95, 1, .42]); G.bindVertexArray(T.onde.v); G.drawArrays(G.TRIANGLES, 0, T.onde.n); G.depthMask(true); G.uniform1i(u.mode, 0); G.bindVertexArray(b.v); G.drawArrays(G.TRIANGLES, 0, b.n); } }
   G.bindVertexArray(null);
   /* votre position : un fil sous le bateau, jusqu'au fond */
-  const g2 = cv.width / cw; g.setTransform(g2, 0, 0, g2, 0, 0); g.clearRect(0, 0, cw, ch); const vu = (x, y, z) => { const c2 = i => M[i] * x + M[4 + i] * y + M[8 + i] * z + M[12 + i], q = c2(3); return q > 0 ? [(c2(0) / q + 1) / 2 * cw, (1 - c2(1) / q) / 2 * ch, q] : null; }; dessinW3(vu); if (!moi) return;
+  const g2 = cv.width / cw; g.setTransform(g2, 0, 0, g2, 0, 0); g.clearRect(0, 0, cw, ch); const vu = (x, y, z) => { const c2 = i => M[i] * x + M[4 + i] * y + M[8 + i] * z + M[12 + i], q = c2(3); return q > 0 ? [(c2(0) / q + 1) / 2 * cw, (1 - c2(1) / q) / 2 * ch, q] : null; }; dessinW3(vu); tourneR(); if (!moi) return;
   const x = moi.x - T.mx, y = moi.y - T.my, b = vu(x, y, hb), e = vu(x, y, zf == null ? hb : -Math.min(T.hi, zf) * O.ex); if (!b || !e) return; const n = Math.hypot(b[0] - e[0], b[1] - e[1]); if (n < 34) return; const h2 = 26 / n, c3 = [b[0] + (e[0] - b[0]) * h2, b[1] + (e[1] - b[1]) * h2]; g.lineCap = 'round';
   for (const [co, l] of [['#fff', 5], [Date.now() - moi.t > 25000 ? '#6b6b6b' : '#a80f68', 2.5]]) { g.strokeStyle = g.fillStyle = co; g.lineWidth = l; g.beginPath(); g.moveTo(e[0], e[1]); g.lineTo(c3[0], c3[1]); g.stroke(); g.beginPath(); g.arc(e[0], e[1], l === 5 ? 5 : 3.5, 0, 7); g.fill(); }
 }
@@ -614,7 +652,7 @@ function accueil3() { O.yaw = -.5; O.pit = .8; O.x = O.y = 0; O.d = Math.max(1.9
 function relief() { $('ex').value = O.ex; $('exo').textContent = '× ' + O.ex; }
 function mode3(v) {
   if (v && !T) { try { if (!preparer3()) { $('etat').textContent = 'La vue 3D n\'est pas disponible sur ce téléphone.'; return; } } catch (e) { liberer3(); $('etat').textContent = 'La vue 3D n\'a pas pu s\'ouvrir.'; return; } O.ex = 4; trois = true; accueil3(); } if (v && T && si) photoSI3();
-  trois = v; presse('b3', v); $('c3').hidden = !v; if (v) { point = null; $('pt').hidden = true; relief(); if (ph) photo3(); } dessiner();
+  trois = v; tourneR(); presse('b3', v); $('c3').hidden = !v; if (v) { point = null; $('pt').hidden = true; relief(); if (ph) photo3(); } dessiner();
 }
 $('b3').onclick = () => { if (!trois && !T) { $('etat').textContent = 'Préparation de la vue 3D…'; setTimeout(() => { mode3(true); if (trois) haut(); }, 40); } else mode3(!trois); };
 $('wpv').onchange = () => { wpv = $('wpv').checked; mem.set('carto-wp', wpv ? null : '0'); if (point?.n) { point = null; $('pt').hidden = true; } dessiner(); };
