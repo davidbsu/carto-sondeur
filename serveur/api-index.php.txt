@@ -225,7 +225,8 @@ if ($a === 'deconnexion' && $m === 'POST') {
 }
 
 if ($a === 'version' && $m === 'GET') {
-    $v = versionPosee(); $s = propose(); $r = ['version' => $v];
+    /* « Actualiser » interroge le site tout de suite, mais pas plus d'une fois toutes les 20 secondes */
+    $g = lire('maj'); $v = versionPosee(); $s = propose(isset($_GET['neuf']) && ($g['t'] ?? 0) < time() - 20); $r = ['version' => $v];
     if ($s && version_compare($s['version'], $v, '>')) $r['nouvelle'] = ['version' => $s['version'], 'notes' => array_slice(array_values(array_filter((array) ($s['notes'] ?? []), 'is_string')), 0, 8)];
     $av = lire('avant'); if (numero($av['version'] ?? null)) $r['avant'] = $av['version'];
     repondre($r);

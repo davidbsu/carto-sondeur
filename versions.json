@@ -12,8 +12,9 @@
   ]
  },
  "serveur": {
-  "version": "1.17.2",
+  "version": "1.17.3",
   "notes": [
+   "« Actualiser » cherche tout de suite s’il existe une nouvelle version",
    "La case « Waypoints » a la même couleur que les autres réglages",
    "Symboles « Souche » et « Bois » de l’Helix",
    "Les waypoints préparés sur l’ordinateur s’affichent sur la carte, en 2D et en 3D",
@@ -23,12 +24,12 @@
    {
     "n": "index.html",
     "de": "serveur/index.html.txt",
-    "sha256": "c6157640cd656864233c6639d38da949bf613c2c6b801518894edf1f81eafaaa"
+    "sha256": "11e6ea710ba6e8ab6f18b9ad49aceea199de864cf751669daa84a457fec9850f"
    },
    {
     "n": "app.js",
     "de": "serveur/app.js.txt",
-    "sha256": "3b38e73e75db3a373f2e3f2049e4b1173b65ebe642ad3760b11382ffabce2c6d"
+    "sha256": "b3e6f4bfd924c05316f97c1a950b633b85fa1b7817633ae46b6224c2ffebce01"
    },
    {
     "n": "titre.webp",
@@ -58,12 +59,12 @@
    {
     "n": "api/index.php",
     "de": "serveur/api-index.php.txt",
-    "sha256": "ab94a965fa4ae22868007efce484ea243326142314539bcb00f5663ad5ee6f51"
+    "sha256": "413de10ace744e9d617b96aa49942072a3a319455d848fc1be9f1347eaed2474"
    },
    {
     "n": "sw.js",
     "de": "serveur/sw.js.txt",
-    "sha256": "92b998cf3471b3499ba8ff4b45d73d7c70ed2232080330f2a2e220dbff9aca73"
+    "sha256": "558a063b73f823e72875051eab2dbf19fecbb34e7819dd270776fc01ab6054db"
    }
   ]
  }

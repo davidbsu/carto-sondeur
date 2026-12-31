@@ -103,8 +103,8 @@ $('fc').onsubmit = async e => {
 };
 /* nouvelle version : le serveur interroge le site des mises à jour, puis remplace lui-même ses fichiers à la demande */
 let plusTard = false;
-async function voirVersion() {
-  if (!jeton || occupe) return; let v; try { v = await (await api('version')).json(); } catch (e) { return; }
+async function voirVersion(neuf) {
+  if (!jeton || occupe) return; let v; try { v = await (await api(neuf ? 'version&neuf=1' : 'version')).json(); } catch (e) { return; }
   const n = v.nouvelle; $('maj').hidden = !n || plusTard; if (n) { $('mat').textContent = 'Nouvelle version ' + n.version; $('man').replaceChildren(...n.notes.map(t => el('li', t))); }
   $('mrp').hidden = !v.avant; if (v.avant) { $('mar').dataset.v = v.avant; $('mar').textContent = 'Revenir à la version ' + v.avant; }
 }
@@ -124,7 +124,7 @@ $('map').onclick = () => { plusTard = true; $('maj').hidden = true; };
   const b = $('mar'), t = 'Revenir à la version ' + b.dataset.v; if (!sur) { b.textContent = 'Confirmer le retour'; sur = setTimeout(() => { sur = 0; b.textContent = t; }, 4000); return; }
   clearTimeout(sur); sur = 0; if (occupe) return info('Attendez la fin du téléchargement en cours.'); occupe = true; b.disabled = true; b.textContent = 'Retour en cours…'; try { await changer('restaurer', info); } catch (e) { info(e.message); occupe = false; b.disabled = false; b.textContent = t; }
 }; }
-$('act').onclick = () => { actualiser(); voirVersion(); };
+$('act').onclick = () => { actualiser(); voirVersion(true); };
 $('dec').onclick = async () => { try { await api('deconnexion', { method: 'POST', body: '{}' }); } catch (e) { } jeton = null; mem.set('carto-jeton', null); enLigne = []; $('maj').hidden = $('mrp').hidden = true; formulaire(); lister(); };
 
 /* ---------- Carte ---------- */
