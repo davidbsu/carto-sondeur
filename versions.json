@@ -12,8 +12,9 @@
   ]
  },
  "serveur": {
-  "version": "1.17.1",
+  "version": "1.17.2",
   "notes": [
+   "La case « Waypoints » a la même couleur que les autres réglages",
    "Symboles « Souche » et « Bois » de l’Helix",
    "Les waypoints préparés sur l’ordinateur s’affichent sur la carte, en 2D et en 3D",
    "Touchez un waypoint pour voir sa profondeur, sa distance et sa direction"
@@ -22,7 +23,7 @@
    {
     "n": "index.html",
     "de": "serveur/index.html.txt",
-    "sha256": "c7d17cef0e9a6f4a716cefde22bae215f838a67cc8342ca06e8a0d70c3bd8165"
+    "sha256": "c6157640cd656864233c6639d38da949bf613c2c6b801518894edf1f81eafaaa"
    },
    {
     "n": "app.js",
@@ -62,7 +63,7 @@
    {
     "n": "sw.js",
     "de": "serveur/sw.js.txt",
-    "sha256": "14ba2225700082649061592d207bc7dada34704a9b35717f8c487fe627b54277"
+    "sha256": "92b998cf3471b3499ba8ff4b45d73d7c70ed2232080330f2a2e220dbff9aca73"
    }
   ]
  }
