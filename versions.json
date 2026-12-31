@@ -11,7 +11,7 @@
  "serveur": {
   "version": "1.22.0",
   "notes": [
-   "Recherche de postes directement sur le téléphone, même sans réseau : menu de la carte, « Postes »",
+   "Recherche de postes directement sur le téléphone, même sans réseau : menu de la carte, « Postes »",
    "Les zones à compléter sont retirées : la portée autour du bateau montre déjà ce qui est couvert"
   ],
   "fichiers": [
