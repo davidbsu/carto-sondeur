@@ -337,13 +337,58 @@ function dessinR() {
 }
 $('rjx').onclick = () => viser(null); $('ptr').onclick = () => { if (!point) return; const [la, lo] = ll(point[0], point[1]); viser({ n: point.n || 'Point choisi', la, lo }); };
 
-/* ---------- Zones à compléter et postes, calculés par l'ordinateur : un bit par maille ---------- */
+/* ---------- Zones à compléter, calculées par l'ordinateur : un bit par maille ---------- */
 let MZ = null, MP = null, zon = false, pos = false, calM = null;
-function masque(q, co) { if (!q || !q.b) return null; const b = atob(q.b), k = document.createElement('canvas'); k.width = q.W; k.height = q.H; const x = k.getContext('2d'), d = x.createImageData(q.W, q.H); for (let i = 0; i < q.W * q.H; i++) if (b.charCodeAt(i >> 3) >> (i & 7) & 1) d.data.set(co, ((q.H - 1 - (i / q.W | 0)) * q.W + i % q.W) * 4); x.putImageData(d, 0, 0); return { k, q }; }
+const bitsM = q => { const b = atob(q.b); return i => b.charCodeAt(i >> 3) >> (i & 7) & 1; };
+function masque(q, co, f) { if (!q || !f && !q.b) return null; f ||= bitsM(q); const k = document.createElement('canvas'); k.width = q.W; k.height = q.H; const x = k.getContext('2d'), d = x.createImageData(q.W, q.H); for (let i = 0; i < q.W * q.H; i++) if (f(i)) d.data.set(co, ((q.H - 1 - (i / q.W | 0)) * q.W + i % q.W) * 4); x.putImageData(d, 0, 0); return { k, q }; }
 const poseM = (x, m) => { const q = m.q; x.imageSmoothingEnabled = false; x.drawImage(m.k, sx(q.x0 - q.c / 2), sy(q.y0 + (q.H - .5) * q.c), q.W * q.c * V.s, q.H * q.c * V.s); x.imageSmoothingEnabled = true; };
-function preparerM() { MZ = masque(C.zc, [0, 0, 0, 255]); MP = masque(C.po, [255, 0, 200, 255]); $('zon').hidden = !MZ; $('pos').hidden = !MP; zon = false; pos = !!MP; presse('zon', false); presse('pos', pos); }
+function preparerM() { MZ = masque(C.zc, [0, 0, 0, 255]); $('zon').hidden = !MZ; zon = false; presse('zon', false); reprendreP(); }
 $('zon').onclick = () => { zon = !zon; presse('zon', zon); if (trois) $('etat').textContent = 'Les zones à compléter se voient sur la carte à plat.'; dessiner(); };
-$('pos').onclick = () => { pos = !pos; presse('pos', pos); if (trois) $('etat').textContent = 'Les postes se voient sur la carte à plat.'; dessiner(); };
+
+/* ---------- Recherche de postes, faite ici : profondeur du jour, dureté, végétation, cassures ---------- */
+const P0 = { n: null, x: null, du: '', ve: '', ca: false, pp: 15, di: 10 }; let PC = { ...P0 }, tP = 0, ESM = null;
+const vide = q => q.n == null && q.x == null && !q.du && !q.ve && !q.ca;
+function loinDe(W, H, f) {
+  const N = W * H, d = new Float32Array(N).fill(1e6); for (let k = 0; k < N; k++) if (f[k]) d[k] = 0; const t = (k, j, q) => { if (d[j] + q < d[k]) d[k] = d[j] + q; };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const k = y * W + x; if (x) t(k, k - 1, 1); if (y) { t(k, k - W, 1); if (x) t(k, k - W - 1, 1.414); if (x < W - 1) t(k, k - W + 1, 1.414); } }
+  for (let y = H - 1; y >= 0; y--) for (let x = W - 1; x >= 0; x--) { const k = y * W + x; if (x < W - 1) t(k, k + 1, 1); if (y < H - 1) { t(k, k + W, 1); if (x < W - 1) t(k, k + W + 1, 1.414); if (x) t(k, k + W - 1, 1.414); } } return d;
+}
+const couche = q => { const b = atob(C.fonds[q].v), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; };
+/* zones comblées par la finalisation : profondeur estimée, on n'y cherche pas */
+function estime() { const m = new Uint8Array(C.W * C.H), q = C.es; if (!q || !q.b) return m; const f = bitsM(q), ax = Math.round((q.x0 - C.x0) / C.c), ay = Math.round((q.y0 - C.y0) / C.c); for (let i = 0; i < q.W * q.H; i++) if (f(i)) { const x = i % q.W + ax, y = (i / q.W | 0) + ay; if (x >= 0 && y >= 0 && x < C.W && y < C.H) m[y * C.W + x] = 1; } return m; }
+function chercher() {
+  MP = null; if (vide(PC)) return 'Choisissez au moins un critère.';
+  if (PC.n != null && PC.x != null && PC.x <= PC.n) return 'La profondeur maximale doit dépasser la minimale.';
+  if (PC.du && !C.fonds?.a) return 'Cette carte ne contient pas la dureté du fond.'; if (PC.ve && !C.fonds?.b) return 'Cette carte ne contient pas la végétation.';
+  const { W, H, c } = C, N = W * H, A = PC.du ? couche('a') : null, B = PC.ve ? couche('b') : null, es = ESM ||= estime(), v = new Uint8Array(N), va = (u, haut) => u <= 250 && (haut ? u >= 150 : u <= 100); let L = null;
+  if (PC.ca) { const s = PC.pp, e = new Uint8Array(N); for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const k = y * W + x; if (!es[k] && Z[k] >= 0 && Z[k - 1] >= 0 && Z[k + 1] >= 0 && Z[k - W] >= 0 && Z[k + W] >= 0 && Math.hypot(Z[k + 1] - Z[k - 1], Z[k + W] - Z[k - W]) / 2 / c >= s) e[k] = 1; } L = loinDe(W, H, e); }
+  const nv = Math.round(niv * 100), mn = PC.n == null ? 0 : PC.n * 100, mx = PC.x == null ? 1e9 : PC.x * 100;
+  for (let k = 0; k < N; k++) { if (Z[k] < 0 || es[k]) continue; const z = Z[k] + nv; if (z >= mn && z <= mx && (!A || va(A[k], PC.du === 'dur')) && (!B || va(B[k], PC.ve === 'oui')) && (!L || L[k] * c <= PC.di)) v[k] = 1; }
+  /* les amas de moins de 25 m² sont retirés */
+  const vu = new Uint8Array(N), m = new Uint8Array(N); let n = 0, a = 0; for (let s = 0; s < N; s++) { if (!v[s] || vu[s]) continue; const Q = [s]; vu[s] = 1; for (let i = 0; i < Q.length; i++) { const k = Q[i], x = k % W; for (const j of [x ? k - 1 : -1, x < W - 1 ? k + 1 : -1, k - W, k + W]) if (j >= 0 && j < N && v[j] && !vu[j]) { vu[j] = 1; Q.push(j); } } if (Q.length * c * c >= 25) { n++; a += Q.length; for (const k of Q) m[k] = 1; } }
+  if (!n) return 'Aucun endroit ne réunit tous ces critères.'; MP = masque({ W, H, c, x0: C.x0, y0: C.y0 }, [255, 0, 200, 255], i => m[i]);
+  const s = a * c * c; return `${n} endroit${n > 1 ? 's' : ''}, ${s >= 1e4 ? nb(Math.round(s / 1e3) / 10) + ' ha' : Math.round(s).toLocaleString('fr-FR') + ' m²'}, en rose sur la carte.`;
+}
+function majP() { const t = pos || $('pod').open ? chercher() : ''; $('pores').textContent = t; presse('pos', pos); $('poon').checked = pos; dessiner(); }
+const gardeP = () => mem.set('carto-postes-' + K.id, vide(PC) && !pos ? null : JSON.stringify({ ...PC, on: pos }));
+function reprendreP() {
+  PC = { ...P0 }; ESM = MP = null; pos = false; const ok = v => v == null || typeof v === 'number' && v >= 0;
+  try { const q = JSON.parse(mem.get('carto-postes-' + K.id)); if (q && ok(q.n) && ok(q.x) && q.pp >= 1 && q.di >= 0) { for (const i in P0) PC[i] = q[i]; pos = !!q.on && !vide(PC); } } catch (e) { } majP();
+}
+function montreP() {
+  $('pon').value = PC.n == null ? '' : nb(PC.n); $('pox').value = PC.x == null ? '' : nb(PC.x); $('podu').value = PC.du; $('pove').value = PC.ve; $('poca').checked = PC.ca; $('popp').value = nb(PC.pp); $('podi').value = nb(PC.di); $('pocs').hidden = !PC.ca;
+  $('podu').disabled = !C.fonds?.a; $('pove').disabled = !C.fonds?.b;
+  const t = []; if (niv) t.push(`Profondeurs au niveau d'eau du jour (${$('nv').textContent}).`); if (C.es) t.push('Les zones estimées ne comptent pas.'); else if (C.es === undefined) t.push('Si ce projet a été finalisé, renvoyez-le depuis l\'ordinateur pour écarter les zones estimées.'); if (!C.fonds?.a || !C.fonds?.b) t.push(`Cette carte ne contient pas ${C.fonds?.a ? 'la végétation' : C.fonds?.b ? 'la dureté' : 'la dureté ni la végétation'}.`); if (trois) t.push('Les postes se voient sur la carte à plat, pas en 3D.'); $('ponote').textContent = t.join(' '); $('ponote').hidden = !t.length;
+}
+const ouvreP = () => { menu(false); montreP(); $('pod').showModal(); $('podt').focus(); majP(); };
+$('bpo').onclick = ouvreP; $('pos').onclick = () => { if (!pos && vide(PC)) return ouvreP(); pos = !pos; gardeP(); majP(); if (pos) $('etat').textContent = trois ? 'Les postes se voient sur la carte à plat.' : $('pores').textContent; };
+/* chaque réglage agit tout de suite et allume les postes */
+function litP() {
+  const nv = i => $(i).value.trim() === '' ? null : lu(i), q = { n: nv('pon'), x: nv('pox'), du: $('podu').value, ve: $('pove').value, ca: $('poca').checked, pp: lu('popp'), di: lu('podi') }; $('pocs').hidden = !q.ca;
+  if (Number.isNaN(q.n) || Number.isNaN(q.x) || !(q.pp >= 1) || !(q.di >= 0)) { $('pores').textContent = 'Un des nombres n\'est pas valable.'; return; } PC = q; pos = !vide(PC); gardeP(); majP();
+}
+$('pof').addEventListener('input', e => { clearTimeout(tP); const k = K; if (e.target.id === 'poon') { pos = $('poon').checked; gardeP(); return majP(); } $('pocs').hidden = !$('poca').checked; tP = setTimeout(() => { if (K === k && C) litP(); }, e.target.inputMode === 'decimal' ? 350 : 0); });
+$('pof').onsubmit = e => { e.preventDefault(); clearTimeout(tP); litP(); $('pod').close(); }; $('poef').onclick = () => { clearTimeout(tP); PC = { ...P0 }; pos = false; gardeP(); montreP(); majP(); };
 function dessinM() {
   if (!(pos && MP) && !(zon && MZ)) return;
   const r = Math.min(1.5, cv.width / cw), w = Math.round(cw * r), h = Math.round(ch * r); calM ||= document.createElement('canvas'); if (calM.width !== w || calM.height !== h) { calM.width = w; calM.height = h; }
@@ -441,11 +486,11 @@ $('cad').onclick = () => { suivre = false; presse('gps', false); trois ? accueil
 const borne = v => Math.max(-Math.floor(fondM * 10) / 10, Math.min(20, Math.round(v * 10) / 10)) || 0;
 let attN = 0;
 /* le chiffre change tout de suite ; la carte suit dès que l'on s'arrête de taper */
-function niveau(d = 0) { niv = borne(niv + d); if (d) { mem.set('carto-niv-' + K.id, niv || null); clearTimeout(attN); const k = K; attN = setTimeout(() => { if (K !== k) return; dessinFond(); lignes(); if (T) T.former(); haut(); dessiner(); }, 300); } $('nv').textContent = $('nv2').textContent = (niv > 0 ? '+' : niv < 0 ? '−' : '') + fr(Math.abs(niv)) + ' m'; haut(); }
+function niveau(d = 0) { niv = borne(niv + d); if (d) { mem.set('carto-niv-' + K.id, niv || null); clearTimeout(attN); const k = K; attN = setTimeout(() => { if (K !== k) return; dessinFond(); lignes(); if (T) T.former(); haut(); majP(); }, 300); } $('nv').textContent = $('nv2').textContent = (niv > 0 ? '+' : niv < 0 ? '−' : '') + fr(Math.abs(niv)) + ' m'; haut(); }
 /* menu et fenêtres */
 const menu = v => { $('menu').hidden = !v; $('mb').setAttribute('aria-expanded', v); $('mb').setAttribute('aria-label', v ? 'Fermer le menu' : 'Menu de la carte'); };
 $('mb').onclick = () => menu($('menu').hidden); $('menu').addEventListener('click', e => { if (e.target.closest('button')) menu(false); });
-$('bniv').onclick = () => $('niv').showModal(); $('nfe').onclick = () => $('niv').close(); for (const d of ['niv', 'reg', 'trs', 'wps']) $(d).addEventListener('click', e => { if (e.target === $(d)) $(d).close(); });
+$('bniv').onclick = () => $('niv').showModal(); $('nfe').onclick = () => $('niv').close(); for (const d of ['niv', 'reg', 'trs', 'wps', 'pod']) $(d).addEventListener('click', e => { if (e.target === $(d)) $(d).close(); });
 const nb = v => v.toLocaleString('fr-FR', { maximumFractionDigits: 2, useGrouping: false }), lu = i => { const t = $(i).value.trim().replace(',', '.'); return /^\d+(\.\d*)?$|^\.\d+$/.test(t) ? parseFloat(t) : NaN; };
 const remplir = q => { $('rst').value = nb(q.st); $('rmn').value = nb(q.mn); $('rmx').value = nb(q.mx); $('rerr').hidden = true; };
 $('breg').onclick = () => { remplir(R); $('rel').hidden = $('reau').hidden = !trois; $('rwp').hidden = !C.wp?.length && !WT.some(w => !w.x); $('wpv').checked = wpv; $('eau').checked = eau; $('por').checked = porte; $('pom').value = nb(porteM); $('reg').showModal(); /* le titre prend la main, pas le premier champ : sinon le clavier s'ouvre */ $('regt').focus(); }; $('rfe').onclick = () => $('reg').close(); $('rde').onclick = () => remplir({ st: C.st, mn: C.pal.mn, mx: C.pal.mx });
@@ -673,7 +718,7 @@ new ResizeObserver(() => { if (C && !$('vue').hidden && ($('vue').clientWidth !=
 
 /* bouton Retour d'Android : une étape d'historique par écran ouvert (carte, enregistrement en cours, 3D, menu, fenêtre). Rien de ceci ne tourne sur iPhone. */
 if (/Android/i.test(navigator.userAgent)) {
-  const FEN = ['niv', 'reg', 'trs', 'wps', 'wpn']; let n = history.state?.n || 0, attend = false, averti = 0;
+  const FEN = ['niv', 'reg', 'trs', 'wps', 'wpn', 'pod']; let n = history.state?.n || 0, attend = false, averti = 0;
   const pile = () => { const l = []; if (!$('vue').hidden) { l.push('vue'); if (enr && !averti) l.push('enr'); if (trois) l.push('3d'); if (!$('menu').hidden) l.push('menu'); if (FEN.some(d => $(d).open)) l.push('fen'); } return l; };
   const accorde = () => { if (attend) return; const p = pile().length; while (n < p) history.pushState({ n: ++n }, ''); if (n > p) { attend = true; history.go(p - n); } };
   const fermeUn = q => { if (q === 'fen') for (const d of FEN) $(d).close(); else if (q === 'menu') menu(false); else if (q === '3d') mode3(false); else if (q === 'vue') $('ret').click(); else { averti = Date.now(); $('etat').textContent = 'Enregistrement en cours. Retour encore une fois pour quitter la carte : la trace sera gardée.'; } };

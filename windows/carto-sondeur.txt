@@ -140,16 +140,6 @@ aside p{margin:6px 0;font-size:14px;color:var(--mut)}aside .full{width:100%;marg
 <label>Trop loin, à partir de (m)<input type="number" id="zcd" min="3" step="1" value="15"></label>
 <p id="zci" role="status" hidden></p>
 <p>Envoyées avec la carte : sur le téléphone, elles s’effacent là où vous passez en enregistrant votre trace.</p></details>
-<details open><summary>Recherche de postes</summary>
-<label class="c"><input type="checkbox" id="ps"><span>Montrer les postes sur la carte</span></label>
-<label>Profondeur à partir de (m)<input type="number" id="pdn" min="0" step="0.5" value="" placeholder="toutes"></label>
-<label>Profondeur jusqu’à (m)<input type="number" id="pdx" min="0" step="0.5" value="" placeholder="toutes"></label>
-<label class="w" style="grid-template-columns:88px minmax(0,1fr)">Fond<select id="pdu"><option value="">Indifférent</option><option value="dur">Plutôt dur</option><option value="mou">Plutôt mou</option></select></label>
-<label class="w" style="grid-template-columns:88px minmax(0,1fr)">Végétation<select id="pve"><option value="">Indifférente</option><option value="oui">Plutôt dense</option><option value="non">Plutôt rare</option></select></label>
-<label class="c"><input type="checkbox" id="pca"><span>Près d’une cassure</span></label>
-<label>Pente de la cassure, au moins (%)<input type="number" id="ppe" min="1" step="1" value="15"></label>
-<label>À moins de (m)<input type="number" id="pdi" min="0" step="5" value="10"></label>
-<p id="psi" role="status" hidden></p></details>
 <details id="srv" open><summary>Vers le téléphone</summary>
 <form id="sf"><p>Connectez-vous à votre serveur Carto sondeur. Le compte se crée une fois, sur la page du serveur.</p>
 <label class="w">Adresse<input id="su" type="url" placeholder="https://carto.mondomaine.fr" autocomplete="url" spellcheck="false" required></label>
@@ -183,7 +173,7 @@ const $=i=>document.getElementById(i),cv=$('cv'),g0=cv.getContext('2d'),D=Math.P
 const num=i=>{const v=parseFloat($(i).value);return isFinite(v)?v:0};
 const F=(v,d=1)=>v.toLocaleString('fr-FR',{minimumFractionDigits:d,maximumFractionDigits:d});
 const msg=t=>{$('msg').textContent=t||''};
-const PAR=['draft','level','lag','zmin','zmax','spike','tide','step','cell','reach','smooth','tmax','pmax','lmin','colf','coll','lay','pal','cmin','cmax','opa','siv','sio','sic','sip','sich','silu','sir','fh','wv','wn','wpp','zc','zcd','ps','pdn','pdx','pdu','pve','pca','ppe','pdi'],MASQ=['zc','zcd','ps','pdn','pdx','pdu','pve','pca','ppe','pdi'],COLS=['colf','coll','lay','pal','cmin','cmax'];
+const PAR=['draft','level','lag','zmin','zmax','spike','tide','step','cell','reach','smooth','tmax','pmax','lmin','colf','coll','lay','pal','cmin','cmax','opa','siv','sio','sic','sip','sich','silu','sir','fh','wv','wn','wpp','zc','zcd'],MASQ=['zc','zcd'],COLS=['colf','coll','lay','pal','cmin','cmax'];
 const gv=i=>$(i).type==='checkbox'?$(i).checked:$(i).value,sv=(i,v)=>{const e=$(i);if(e.type==='checkbox')e.checked=v===true||v==='true';else e.value=v;if(e.tagName==='SELECT'&&e.selectedIndex<0)e.selectedIndex=0};
 
 /* ---------- Projection Humminbird : Mercator, rayon 6378388 m ---------- */
@@ -607,29 +597,22 @@ const col=(t)=>{const r=PALS[$('pal').value]||(dark?RD:RL);t=Math.max(0,Math.min
 let imgE=null,FZ=null;
 /* calque de mailles : hachures des zones estimées, ou zone montrée pendant la finalisation */
 function calque(G,L,co){const{W,H,c,x0,y0}=G,k=document.createElement('canvas');k.width=W;k.height=H;const x=k.getContext('2d'),d=x.createImageData(W,H);for(const l of L)for(const m of l){const X=m%W,Y=m/W|0,o=((H-1-Y)*W+X)*4;d.data.set(co,o)}x.putImageData(d,0,0);return{k,W,H,c,x0,y0}}
-/* deux recherches sur la grille : endroits sans sonde proche, et postes selon vos critères. Rien n'est ajouté aux sondes */
-let tq=0,MZ=null,MP=null,PRF=null;
-const nVide=i=>{const v=parseFloat($(i).value);return isFinite(v)?v:null};
+/* recherche sur la grille des endroits sans sonde proche. Rien n'est ajouté aux sondes */
+let tq=0,MZ=null,PRF=null;
 /* petits amas retirés ; rend les mailles gardées, leur nombre d'amas et leur surface */
 function amas(v,W,H,mini){const N=W*H,vu=new Uint8Array(N),m=new Uint8Array(N);let n=0,a=0;for(let s=0;s<N;s++){if(!v[s]||vu[s])continue;const K=[s];vu[s]=1;for(let i=0;i<K.length;i++){const k=K[i],x=k%W;for(const j of[x?k-1:-1,x<W-1?k+1:-1,k-W,k+W])if(j>=0&&j<N&&v[j]&&!vu[j]){vu[j]=1;K.push(j)}}if(K.length>=mini){n++;a+=K.length;for(const k of K)m[k]=1}}return{m,n,a}}
 function zonesVides(){if(!Gd)return null;const{W,H,c,x0,y0,mk}=Gd,N=W*H,d=Math.max(3,num('zcd')||15),a=new Uint8Array(N),v=new Uint8Array(N);for(const p of P){if(p.st)continue;const i=Math.round((p.x-x0)/c),j=Math.round((p.y-y0)/c);if(i>=0&&j>=0&&i<W&&j<H)a[j*W+i]=1}
  const L=loinDe(W,H,k=>a[k]),R=lignes(),f=q=>fill(q.p.map(p=>xy(p[0],p[1])),W,H,c,x0,y0),ou=R.some(q=>!q.c),F=ou?[]:R.map(f),I=isles.filter(q=>q.c).map(f);
  for(let k=0;k<N;k++)if(L[k]*c>d&&(mk[k]||F.some(q=>q[k])&&!I.some(q=>q[k])))v[k]=1;return{...amas(v,W,H,Math.max(40,d*d)/c/c),d,ou}}
-function postes(){if(!Gd)return null;const{W,H,c,z,mk,est}=Gd,N=W*H,mn=nVide('pdn'),mx=nVide('pdx'),du=$('pdu').value,ve=$('pve').value,ca=$('pca').checked;if(mn==null&&mx==null&&!du&&!ve&&!ca)return{t:'Choisissez au moins un critère.'};if(mn!=null&&mx!=null&&mx<=mn)return{t:'La profondeur maximale doit dépasser la minimale.'};
- const A=du?couche('a').v:null,B=ve?couche('b').v:null;if(du&&!A)return{t:'Ces relevés ne contiennent pas la dureté du fond.'};if(ve&&!B)return{t:'Ces relevés ne contiennent pas la végétation.'};
- let L=null,q=0;if(ca){const s=Math.max(1,num('ppe')||15)/100;q=Math.max(0,nVide('pdi')??10);const e=new Uint8Array(N);for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const k=y*W+x;if(mk[k]&&mk[k-1]&&mk[k+1]&&mk[k-W]&&mk[k+W]&&!est?.[k]&&Math.hypot(z[k+1]-z[k-1],z[k+W]-z[k-W])/2/c>=s)e[k]=1}L=loinDe(W,H,k=>e[k])}
- const v=new Uint8Array(N);for(let k=0;k<N;k++)if(mk[k]&&!est?.[k]&&(mn==null||z[k]>=mn)&&(mx==null||z[k]<=mx)&&(!du||(du==='dur'?A[k]>=.6:A[k]>=0&&A[k]<=.4))&&(!ve||(ve==='oui'?B[k]>=.6:B[k]>=0&&B[k]<=.4))&&(!L||L[k]*c<=q))v[k]=1;
- return amas(v,W,H,25/c/c)}
 const surfT=m2=>m2>=1e4?F(m2/1e4)+' ha':Math.round(m2).toLocaleString('fr-FR')+' m²',liste1=m=>{const l=[];for(let k=0;k<m.length;k++)if(m[k])l.push(k);return l};
-function masques(){MZ=MP=null;const zi=$('zci'),pi=$('psi');zi.hidden=!$('zc').checked;pi.hidden=!$('ps').checked;
- if($('zc').checked&&Gd){const r=zonesVides();MZ=r.n?calque(Gd,[liste1(r.m)],[0,0,0,255]):null;zi.textContent=(r.n?`${r.n} zone${r.n>1?'s':''} à plus de ${F(r.d,0)} m d\u2019une sonde, ${surfT(r.a*Gd.c*Gd.c)}.`:`Aucun endroit à plus de ${F(r.d,0)} m d\u2019une sonde.`)+(r.ou||!lignes().length?' La rive n\u2019est pas fermée : seule la surface déjà cartographiée est vérifiée.':'')}else zi.textContent='';
- if($('ps').checked&&Gd){const r=postes();MP=r.n?calque(Gd,[liste1(r.m)],[255,0,200,255]):null;pi.textContent=r.t||(r.n?`${r.n} endroit${r.n>1?'s':''}, ${surfT(r.a*Gd.c*Gd.c)}, en rose sur la carte.`+(Gd.est?' Les zones estimées ne comptent pas.':''):'Aucun endroit ne réunit tous ces critères.')}else pi.textContent=''}
+function masques(){MZ=null;const zi=$('zci');zi.hidden=!$('zc').checked;
+ if($('zc').checked&&Gd){const r=zonesVides();MZ=r.n?calque(Gd,[liste1(r.m)],[0,0,0,255]):null;zi.textContent=(r.n?`${r.n} zone${r.n>1?'s':''} à plus de ${F(r.d,0)} m d\u2019une sonde, ${surfT(r.a*Gd.c*Gd.c)}.`:`Aucun endroit à plus de ${F(r.d,0)} m d\u2019une sonde.`)+(r.ou||!lignes().length?' La rive n\u2019est pas fermée : seule la surface déjà cartographiée est vérifiée.':'')}else zi.textContent='';}
 /* même masque pour le téléphone : un bit par maille, dans son propre cadre */
 function masqueMob(r){if(!r?.n)return null;const{W,c,x0,y0}=Gd,m=r.m;let ax=1e9,bx=-1,ay=1e9,by=-1;for(let k=0;k<m.length;k++)if(m[k]){const x=k%W,y=k/W|0;if(x<ax)ax=x;if(x>bx)bx=x;if(y<ay)ay=y;if(y>by)by=y}const w=bx-ax+1,h=by-ay+1,u=new Uint8Array(w*h+7>>3);for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(m[(y+ay)*W+x+ax]){const k=y*w+x;u[k>>3]|=1<<(k&7)}return{W:w,H:h,c,x0:x0+ax*c,y0:y0+ay*c,b:b64(u),d:r.d||0}}
+/* zones comblées par la finalisation : le téléphone ne doit pas y chercher de postes */
+function masqueEst(){if(!Gd.est)return null;const m=new Uint8Array(Gd.mk.length);let n=0;for(let k=0;k<m.length;k++)if(Gd.est[k]&&Gd.mk[k]){m[k]=1;n++}return masqueMob({m,n})}
 const poseC=q=>{g.imageSmoothingEnabled=false;g.drawImage(q.k,sx(q.x0-q.c/2),sy(q.y0+(q.H-.5)*q.c),q.W*q.c*V.s,q.H*q.c*V.s)};
 /* hachures dessinées à l'écran : même écartement à tous les zooms */
-/* postes : fond rose léger et contour net, pour que les plus petits se voient de loin */
-function posePo(r){const k=document.createElement('canvas');k.width=Math.max(1,cw*r);k.height=Math.max(1,ch*r);const x=k.getContext('2d'),o=g;x.scale(r,r);g=x;for(const[a,b]of[[2,0],[-2,0],[0,2],[0,-2],[1.4,1.4],[-1.4,1.4],[1.4,-1.4],[-1.4,-1.4]]){x.save();x.translate(a,b);poseC(MP);x.restore()}x.globalCompositeOperation='destination-out';x.globalAlpha=.65;poseC(MP);g=o;g.drawImage(k,0,0,cw,ch)}
 function hachuresZ(r){const k=document.createElement('canvas');k.width=Math.max(1,cw*r);k.height=Math.max(1,ch*r);const x=k.getContext('2d'),o=g;x.scale(r,r);g=x;poseC(MZ);g=o;x.globalCompositeOperation='source-in';x.fillStyle='rgba(255,255,255,.5)';x.fillRect(0,0,cw,ch);x.globalCompositeOperation='source-atop';x.beginPath();for(let a=-ch;a<cw;a+=11){x.moveTo(a,0);x.lineTo(a+ch,ch)}x.lineWidth=3;x.strokeStyle='#e03c00';x.stroke();g.drawImage(k,0,0,cw,ch)}
 function hachures(r){const k=document.createElement('canvas');k.width=Math.max(1,cw*r);k.height=Math.max(1,ch*r);const x=k.getContext('2d'),o=g;x.scale(r,r);g=x;poseC(imgE);g=o;x.globalCompositeOperation='source-in';x.beginPath();for(let a=-ch;a<cw;a+=8){x.moveTo(a,ch);x.lineTo(a+ch,0)}x.lineWidth=1.4;x.strokeStyle=dark?'rgba(255,255,255,.7)':'rgba(6,32,63,.7)';x.stroke();g.drawImage(k,0,0,cw,ch)}
 function paint(){libereN(img);img=null;imgE=Gd&&Gd.est&&$('fh').checked?calque(Gd,Gd.tr.filter(t=>t.ok).map(t=>t.K),[6,32,63,255]):null;finInfo();legend();masques();if(!Gd||!$('colf').checked)return;const l=layer(),{W,H,c,x0,y0,z,mk}=Gd;img=nappe(nappeBase({W,H,c,x0,y0,cov:k=>mk[k],val:l?k=>l.v&&l.v[k]>=0?l.v[k]:NaN:k=>z[k],L:C.filter(q=>q.l===0).map(q=>({p:q.p,f:q.cl})),ech:l?250:200}),l?v=>toneL(l.k,Math.min(1,v)):v=>tone(v+.001))}
@@ -638,7 +621,7 @@ let raf=0;const draw=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;render()}
 function render(){
  const cs=getComputedStyle(document.body),ink=cs.color,acc=getComputedStyle(document.querySelector('.main')).backgroundColor,r=rP||devicePixelRatio||1;g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,cw,ch);
  const ph=$('v-ign').checked;if(ph)photo();const only=$('only').getAttribute('aria-pressed')==='true';if(img&&Gd&&!only){g.globalAlpha=ph?Math.max(0,Math.min(1,num('opa')/100)):1;if(!poseNappe(img,r,!!rP,360))draw();g.globalAlpha=1}
- if(imgE&&!only)hachures(r);if(MP&&!only)posePo(r);if(MZ&&!only)hachuresZ(r);if(okSI()&&!only)dessinSI();
+ if(imgE&&!only)hachures(r);if(MZ&&!only)hachuresZ(r);if(okSI()&&!only)dessinSI();
  const path=p=>{g.beginPath();p.forEach((q,i)=>i?g.lineTo(sx(q[0]),sy(q[1])):g.moveTo(sx(q[0]),sy(q[1])))};
  const st=Math.max(.1,num('step')),ly=layer();g.lineJoin='round';
  if(only){}else if($('v-exp').checked&&X){for(const b of X.B){g.strokeStyle=dark?'#fff':'#06203f';g.lineWidth=1.5;path(b.p);g.stroke();g.strokeStyle=acc;g.lineWidth=3;for(const j of b.j){path([b.p[j-1],b.p[j]]);g.stroke()}}}
@@ -1149,7 +1132,7 @@ function carteMobile(){const{W,H,c,x0,y0,z,mk}=Gd;let ax=W,bx=-1,ay=H,by=-1;for(
  /* dureté et végétation : 0 à 250, 255 = pas de mesure */
  const fonds={};for(const k of['a','b']){const l=couche(k);if(!l.v)continue;const o=new Uint8Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const j=(y+ay)*W+x+ax;o[y*w+x]=mk[j]&&l.v[j]>=0?Math.round(l.v[j]*250):255}fonds[k]={v:b64(o),ech:l.ech}}
  const[mn,mx,st]=range(),iso=C.filter(q=>!q.l||q.p.length>2).map(q=>{let px=0,py=0;const o=[];for(const p of simp(q.p,.25)){const x=Math.round(p[0]*10),y=Math.round(p[1]*10);o.push(x-px,y-py);px=x;py=y}return[+q.l.toFixed(3),q.cl?1:0,o]});
- return{carte:1,o:o0,k:[kx,ky],W:w,H:h,c,x0:x0+ax*c,y0:y0+ay*c,z:b64(new Uint8Array(q.buffer)),fonds,zc:masqueMob(zonesVides()),po:$('ps').checked?masqueMob(postes()):null,wp:wp.map(w=>{const p=xy(w.la,w.lo);return[Math.round(p[0]*10)/10,Math.round(p[1]*10)/10,w.n,w.ic,w.s?1:0]}),wpi,op:Math.max(0,Math.min(1,num('opa')/100)),st,iso,pal:{c:PALS[$('pal').value]||RL,mn,mx}}}
+ return{carte:1,o:o0,k:[kx,ky],W:w,H:h,c,x0:x0+ax*c,y0:y0+ay*c,z:b64(new Uint8Array(q.buffer)),fonds,zc:masqueMob(zonesVides()),es:masqueEst(),wp:wp.map(w=>{const p=xy(w.la,w.lo);return[Math.round(p[0]*10)/10,Math.round(p[1]*10)/10,w.n,w.ic,w.s?1:0]}),wpi,op:Math.max(0,Math.min(1,num('opa')/100)),st,iso,pal:{c:PALS[$('pal').value]||RL,mn,mx}}}
 const comp=async t=>new Uint8Array(await new Response(new Blob([t]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()),decomp=async b=>new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).text();
 const sm=t=>{$('sm').textContent=t||''};let SV={};try{SV=JSON.parse(localStorage.getItem('carto-serveur'))||{}}catch(e){}
 const svk=()=>{try{localStorage.setItem('carto-serveur',JSON.stringify(SV))}catch(e){}$('sf').hidden=!!SV.jeton;$('so').hidden=!SV.jeton;$('si').textContent=SV.jeton?`Connecté : ${SV.nom}, sur ${SV.url.replace(/^https?:\/\//,'')}`:'';if(SV.url)$('su').value=SV.url;if(SV.nom)$('sn').value=SV.nom};
@@ -1197,7 +1180,7 @@ const lab=()=>{$('rst').textContent=old?'Reprendre mes réglages':'Réinitialise
 $('rst').onclick=()=>{const cur=Object.fromEntries(PAR.map(i=>[i,gv(i)])),to=old||base();old=old?null:cur;for(const i of PAR)sv(i,to[i]);lab();recompute();msg(old?'Réglages de départ rétablis.':'Vos réglages sont repris.')};
 
 /* ---------- Démarrage ---------- */
-for(const i of PAR)$(i).addEventListener('input',()=>{old=null;lab();if(i==='wv'||i==='wn'||i==='wpp'){draw();draw3();return keep()}if(MASQ.includes(i)){clearTimeout(tq);tq=setTimeout(()=>{masques();draw()},i==='zc'||i==='ps'?0:250);return keep()}if(i==='lay'&&$('lay').value!=='z')$('colf').checked=true;if(i==='sic'||i==='silu'||i==='sir'||i==='sip'||i==='sich'){siMaj();keep()}else if(i==='opa'||i==='siv'||i==='sio'){draw();draw3();keep()}else if(COLS.includes(i)){paint();draw();if(V3.on&&mesh3())draw3();keep()}else later()});$('v-pts').onchange=draw;$('v-exp').onchange=()=>{if(!X)tracks();info();draw()};
+for(const i of PAR)$(i).addEventListener('input',()=>{old=null;lab();if(i==='wv'||i==='wn'||i==='wpp'){draw();draw3();return keep()}if(MASQ.includes(i)){clearTimeout(tq);tq=setTimeout(()=>{masques();draw()},i==='zc'?0:250);return keep()}if(i==='lay'&&$('lay').value!=='z')$('colf').checked=true;if(i==='sic'||i==='silu'||i==='sir'||i==='sip'||i==='sich'){siMaj();keep()}else if(i==='opa'||i==='siv'||i==='sio'){draw();draw3();keep()}else if(COLS.includes(i)){paint();draw();if(V3.on&&mesh3())draw3();keep()}else later()});$('v-pts').onchange=draw;$('v-exp').onchange=()=>{if(!X)tracks();info();draw()};
 $('v-ign').onchange=()=>{tErr=0;tiles.clear();$('ign').classList.toggle('on',$('v-ign').checked);draw()};
 if(cl){$('lp3').hidden=true;$('ph').hidden=true;$('phno').hidden=false}
 for(const i of['f-files','f-dir'])$(i).onchange=async e=>{const f=[...e.target.files];e.target.value='';await load(f)};

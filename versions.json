@@ -1,34 +1,29 @@
 {
  "carto": 1,
  "windows": {
-  "version": "1.20.0",
+  "version": "1.21.0",
   "coquille": "1.20.0",
-  "sha256": "fd60b03ae25560c3e2880de02a46727d00b11314b70ecf861241ecea30bed216",
+  "sha256": "5c49af7cf1ab03a0384f4e14ff8317ab7487858362c4b5ecf7388ef632ac1622",
   "notes": [
-   "Versions précédentes : chaque enregistrement garde la version remplacée, à rouvrir depuis le menu Fichier",
-   "Zones à compléter : la carte hachure les endroits trop loin d’une sonde",
-   "Recherche de postes : profondeur, dureté, végétation et cassures combinées",
-   "Profil : la coupe du fond entre deux points",
-   "Préférences (Windows : menu Fichier ; Mac : Réglages, menu Carto sondeur) : dossiers, réglages d’une nouvelle carte, apparence"
+   "La recherche de postes se fait maintenant sur le téléphone : renvoyez votre carte pour en écarter les zones estimées"
   ]
  },
  "serveur": {
-  "version": "1.19.0",
+  "version": "1.20.0",
   "notes": [
-   "Rejoindre un waypoint ou un point choisi : distance et direction, même sans réseau",
-   "Zones à compléter : elles s’effacent là où vous passez en enregistrant votre trace",
-   "Postes trouvés sur l’ordinateur, affichés sur la carte"
+   "Recherche de postes directement sur le téléphone, même sans réseau : menu de la carte, « Régler les postes »",
+   "Les réglages agissent tout de suite et suivent le niveau de l’eau du jour"
   ],
   "fichiers": [
    {
     "n": "index.html",
     "de": "serveur/index.html.txt",
-    "sha256": "5fa9cbff1f4e7d20e656b3a99c3a1ab2cebe8544bdf42416a5c045d87e0b1e2a"
+    "sha256": "7b452b03ffa6a2332637202692c1b0966d9a774e06bbe7184943c19486738a9c"
    },
    {
     "n": "app.js",
     "de": "serveur/app.js.txt",
-    "sha256": "3da944a668f942d8b50b06af3c3bd619041b4a559aaf43e6f8fe916a8c7f33ef"
+    "sha256": "eb95822ebd82b38b55cf8dbc9797ef6da75ad89638a7ea20a7d4b37be1f4733a"
    },
    {
     "n": "titre.webp",
@@ -63,7 +58,7 @@
    {
     "n": "sw.js",
     "de": "serveur/sw.js.txt",
-    "sha256": "32edb417c5d1dc61873015cf8acd7b0dd254d62e1c27a64e643484ba0e5211fa"
+    "sha256": "660c6ab438e257e81a0e62b80aa0e5adb53aef97538f9cf0d60db6faf16bbc0d"
    }
   ]
  }
