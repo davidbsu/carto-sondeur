@@ -135,11 +135,6 @@ aside p{margin:6px 0;font-size:14px;color:var(--mut)}aside .full{width:100%;marg
 <button class="full" id="fgo">Finaliser le projet</button><button class="full" id="fno" hidden>Retirer la finalisation</button>
 <label class="c" id="fh_" hidden><input type="checkbox" id="fh"><span>Hachurer les zones estimées</span></label>
 </details>
-<details open><summary>Zones à compléter</summary>
-<label class="c"><input type="checkbox" id="zc"><span>Hachurer les endroits trop loin d’une sonde</span></label>
-<label>Trop loin, à partir de (m)<input type="number" id="zcd" min="3" step="1" value="15"></label>
-<p id="zci" role="status" hidden></p>
-<p>Envoyées avec la carte : sur le téléphone, elles s’effacent là où vous passez en enregistrant votre trace.</p></details>
 <details id="srv" open><summary>Vers le téléphone</summary>
 <form id="sf"><p>Connectez-vous à votre serveur Carto sondeur. Le compte se crée une fois, sur la page du serveur.</p>
 <label class="w">Adresse<input id="su" type="url" placeholder="https://carto.mondomaine.fr" autocomplete="url" spellcheck="false" required></label>
@@ -173,7 +168,7 @@ const $=i=>document.getElementById(i),cv=$('cv'),g0=cv.getContext('2d'),D=Math.P
 const num=i=>{const v=parseFloat($(i).value);return isFinite(v)?v:0};
 const F=(v,d=1)=>v.toLocaleString('fr-FR',{minimumFractionDigits:d,maximumFractionDigits:d});
 const msg=t=>{$('msg').textContent=t||''};
-const PAR=['draft','level','lag','zmin','zmax','spike','tide','step','cell','reach','smooth','tmax','pmax','lmin','colf','coll','lay','pal','cmin','cmax','opa','siv','sio','sic','sip','sich','silu','sir','fh','wv','wn','wpp','zc','zcd'],MASQ=['zc','zcd'],COLS=['colf','coll','lay','pal','cmin','cmax'];
+const PAR=['draft','level','lag','zmin','zmax','spike','tide','step','cell','reach','smooth','tmax','pmax','lmin','colf','coll','lay','pal','cmin','cmax','opa','siv','sio','sic','sip','sich','silu','sir','fh','wv','wn','wpp'],COLS=['colf','coll','lay','pal','cmin','cmax'];
 const gv=i=>$(i).type==='checkbox'?$(i).checked:$(i).value,sv=(i,v)=>{const e=$(i);if(e.type==='checkbox')e.checked=v===true||v==='true';else e.value=v;if(e.tagName==='SELECT'&&e.selectedIndex<0)e.selectedIndex=0};
 
 /* ---------- Projection Humminbird : Mercator, rayon 6378388 m ---------- */
@@ -597,31 +592,21 @@ const col=(t)=>{const r=PALS[$('pal').value]||(dark?RD:RL);t=Math.max(0,Math.min
 let imgE=null,FZ=null;
 /* calque de mailles : hachures des zones estimées, ou zone montrée pendant la finalisation */
 function calque(G,L,co){const{W,H,c,x0,y0}=G,k=document.createElement('canvas');k.width=W;k.height=H;const x=k.getContext('2d'),d=x.createImageData(W,H);for(const l of L)for(const m of l){const X=m%W,Y=m/W|0,o=((H-1-Y)*W+X)*4;d.data.set(co,o)}x.putImageData(d,0,0);return{k,W,H,c,x0,y0}}
-/* recherche sur la grille des endroits sans sonde proche. Rien n'est ajouté aux sondes */
-let tq=0,MZ=null,PRF=null;
-/* petits amas retirés ; rend les mailles gardées, leur nombre d'amas et leur surface */
-function amas(v,W,H,mini){const N=W*H,vu=new Uint8Array(N),m=new Uint8Array(N);let n=0,a=0;for(let s=0;s<N;s++){if(!v[s]||vu[s])continue;const K=[s];vu[s]=1;for(let i=0;i<K.length;i++){const k=K[i],x=k%W;for(const j of[x?k-1:-1,x<W-1?k+1:-1,k-W,k+W])if(j>=0&&j<N&&v[j]&&!vu[j]){vu[j]=1;K.push(j)}}if(K.length>=mini){n++;a+=K.length;for(const k of K)m[k]=1}}return{m,n,a}}
-function zonesVides(){if(!Gd)return null;const{W,H,c,x0,y0,mk}=Gd,N=W*H,d=Math.max(3,num('zcd')||15),a=new Uint8Array(N),v=new Uint8Array(N);for(const p of P){if(p.st)continue;const i=Math.round((p.x-x0)/c),j=Math.round((p.y-y0)/c);if(i>=0&&j>=0&&i<W&&j<H)a[j*W+i]=1}
- const L=loinDe(W,H,k=>a[k]),R=lignes(),f=q=>fill(q.p.map(p=>xy(p[0],p[1])),W,H,c,x0,y0),ou=R.some(q=>!q.c),F=ou?[]:R.map(f),I=isles.filter(q=>q.c).map(f);
- for(let k=0;k<N;k++)if(L[k]*c>d&&(mk[k]||F.some(q=>q[k])&&!I.some(q=>q[k])))v[k]=1;return{...amas(v,W,H,Math.max(40,d*d)/c/c),d,ou}}
-const surfT=m2=>m2>=1e4?F(m2/1e4)+' ha':Math.round(m2).toLocaleString('fr-FR')+' m²',liste1=m=>{const l=[];for(let k=0;k<m.length;k++)if(m[k])l.push(k);return l};
-function masques(){MZ=null;const zi=$('zci');zi.hidden=!$('zc').checked;
- if($('zc').checked&&Gd){const r=zonesVides();MZ=r.n?calque(Gd,[liste1(r.m)],[0,0,0,255]):null;zi.textContent=(r.n?`${r.n} zone${r.n>1?'s':''} à plus de ${F(r.d,0)} m d\u2019une sonde, ${surfT(r.a*Gd.c*Gd.c)}.`:`Aucun endroit à plus de ${F(r.d,0)} m d\u2019une sonde.`)+(r.ou||!lignes().length?' La rive n\u2019est pas fermée : seule la surface déjà cartographiée est vérifiée.':'')}else zi.textContent='';}
-/* même masque pour le téléphone : un bit par maille, dans son propre cadre */
-function masqueMob(r){if(!r?.n)return null;const{W,c,x0,y0}=Gd,m=r.m;let ax=1e9,bx=-1,ay=1e9,by=-1;for(let k=0;k<m.length;k++)if(m[k]){const x=k%W,y=k/W|0;if(x<ax)ax=x;if(x>bx)bx=x;if(y<ay)ay=y;if(y>by)by=y}const w=bx-ax+1,h=by-ay+1,u=new Uint8Array(w*h+7>>3);for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(m[(y+ay)*W+x+ax]){const k=y*w+x;u[k>>3]|=1<<(k&7)}return{W:w,H:h,c,x0:x0+ax*c,y0:y0+ay*c,b:b64(u),d:r.d||0}}
+let PRF=null;
+/* masque pour le téléphone : un bit par maille, dans son propre cadre */
+function masqueMob(r){if(!r?.n)return null;const{W,c,x0,y0}=Gd,m=r.m;let ax=1e9,bx=-1,ay=1e9,by=-1;for(let k=0;k<m.length;k++)if(m[k]){const x=k%W,y=k/W|0;if(x<ax)ax=x;if(x>bx)bx=x;if(y<ay)ay=y;if(y>by)by=y}const w=bx-ax+1,h=by-ay+1,u=new Uint8Array(w*h+7>>3);for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(m[(y+ay)*W+x+ax]){const k=y*w+x;u[k>>3]|=1<<(k&7)}return{W:w,H:h,c,x0:x0+ax*c,y0:y0+ay*c,b:b64(u)}}
 /* zones comblées par la finalisation : le téléphone ne doit pas y chercher de postes */
 function masqueEst(){if(!Gd.est)return null;const m=new Uint8Array(Gd.mk.length);let n=0;for(let k=0;k<m.length;k++)if(Gd.est[k]&&Gd.mk[k]){m[k]=1;n++}return masqueMob({m,n})}
 const poseC=q=>{g.imageSmoothingEnabled=false;g.drawImage(q.k,sx(q.x0-q.c/2),sy(q.y0+(q.H-.5)*q.c),q.W*q.c*V.s,q.H*q.c*V.s)};
 /* hachures dessinées à l'écran : même écartement à tous les zooms */
-function hachuresZ(r){const k=document.createElement('canvas');k.width=Math.max(1,cw*r);k.height=Math.max(1,ch*r);const x=k.getContext('2d'),o=g;x.scale(r,r);g=x;poseC(MZ);g=o;x.globalCompositeOperation='source-in';x.fillStyle='rgba(255,255,255,.5)';x.fillRect(0,0,cw,ch);x.globalCompositeOperation='source-atop';x.beginPath();for(let a=-ch;a<cw;a+=11){x.moveTo(a,0);x.lineTo(a+ch,ch)}x.lineWidth=3;x.strokeStyle='#e03c00';x.stroke();g.drawImage(k,0,0,cw,ch)}
 function hachures(r){const k=document.createElement('canvas');k.width=Math.max(1,cw*r);k.height=Math.max(1,ch*r);const x=k.getContext('2d'),o=g;x.scale(r,r);g=x;poseC(imgE);g=o;x.globalCompositeOperation='source-in';x.beginPath();for(let a=-ch;a<cw;a+=8){x.moveTo(a,ch);x.lineTo(a+ch,0)}x.lineWidth=1.4;x.strokeStyle=dark?'rgba(255,255,255,.7)':'rgba(6,32,63,.7)';x.stroke();g.drawImage(k,0,0,cw,ch)}
-function paint(){libereN(img);img=null;imgE=Gd&&Gd.est&&$('fh').checked?calque(Gd,Gd.tr.filter(t=>t.ok).map(t=>t.K),[6,32,63,255]):null;finInfo();legend();masques();if(!Gd||!$('colf').checked)return;const l=layer(),{W,H,c,x0,y0,z,mk}=Gd;img=nappe(nappeBase({W,H,c,x0,y0,cov:k=>mk[k],val:l?k=>l.v&&l.v[k]>=0?l.v[k]:NaN:k=>z[k],L:C.filter(q=>q.l===0).map(q=>({p:q.p,f:q.cl})),ech:l?250:200}),l?v=>toneL(l.k,Math.min(1,v)):v=>tone(v+.001))}
+function paint(){libereN(img);img=null;imgE=Gd&&Gd.est&&$('fh').checked?calque(Gd,Gd.tr.filter(t=>t.ok).map(t=>t.K),[6,32,63,255]):null;finInfo();legend();if(!Gd||!$('colf').checked)return;const l=layer(),{W,H,c,x0,y0,z,mk}=Gd;img=nappe(nappeBase({W,H,c,x0,y0,cov:k=>mk[k],val:l?k=>l.v&&l.v[k]>=0?l.v[k]:NaN:k=>z[k],L:C.filter(q=>q.l===0).map(q=>({p:q.p,f:q.cl})),ech:l?250:200}),l?v=>toneL(l.k,Math.min(1,v)):v=>tone(v+.001))}
 const sx=x=>(x-V.x)*V.s+cw/2,sy=y=>ch/2-(y-V.y)*V.s,wx=x=>(x-cw/2)/V.s+V.x,wy=y=>(ch/2-y)/V.s+V.y;
 let raf=0;const draw=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;render()})};
 function render(){
  const cs=getComputedStyle(document.body),ink=cs.color,acc=getComputedStyle(document.querySelector('.main')).backgroundColor,r=rP||devicePixelRatio||1;g.setTransform(r,0,0,r,0,0);g.clearRect(0,0,cw,ch);
  const ph=$('v-ign').checked;if(ph)photo();const only=$('only').getAttribute('aria-pressed')==='true';if(img&&Gd&&!only){g.globalAlpha=ph?Math.max(0,Math.min(1,num('opa')/100)):1;if(!poseNappe(img,r,!!rP,360))draw();g.globalAlpha=1}
- if(imgE&&!only)hachures(r);if(MZ&&!only)hachuresZ(r);if(okSI()&&!only)dessinSI();
+ if(imgE&&!only)hachures(r);if(okSI()&&!only)dessinSI();
  const path=p=>{g.beginPath();p.forEach((q,i)=>i?g.lineTo(sx(q[0]),sy(q[1])):g.moveTo(sx(q[0]),sy(q[1])))};
  const st=Math.max(.1,num('step')),ly=layer();g.lineJoin='round';
  if(only){}else if($('v-exp').checked&&X){for(const b of X.B){g.strokeStyle=dark?'#fff':'#06203f';g.lineWidth=1.5;path(b.p);g.stroke();g.strokeStyle=acc;g.lineWidth=3;for(const j of b.j){path([b.p[j-1],b.p[j]]);g.stroke()}}}
@@ -1078,7 +1063,7 @@ function projPartage(){const o=JSON.parse(JSON.stringify(proj())),q=o.S,n=q.z.le
  if(tides().length){const dr=num('draft'),lv=num('level');for(let i=0;i<n;i++){q.z[i]=P[i].z-dr+lv+lvs[q.src[i]].l-q.dz[i];if(P[i].st===2)q.flag[i]=1}Object.assign(o.par,{zmin:'-100',zmax:'10000',spike:'0'})}o.par.tide='';
  q.t=q.t.map(()=>null);let c=0;o.srcs=o.srcs.map(k=>si.has(k)?k:'Relevé '+ ++c);for(const k of o.si)k.d=null;o.wpi=[];o.wp=$('wpp').checked?o.wp.map(w=>({n:w.n,la:w.la,lo:w.lo,ic:w.ic})):[];return o}
 $('part').onclick=async()=>{if(demo||!S.z.length&&!rives.length)return msg('Chargez d\u2019abord un projet à partager.');const f=(pname||'carte')+' (partage).json';if(await give(f,JSON.stringify(projPartage()),'partage'))msg(`« ${f} » est prêt à donner : sans l\u2019adresse de votre serveur, ni les dates. Votre projet n\u2019a pas changé.`)};
-function apply(o){if(!o||!o.S||!Array.isArray(o.S.z))throw Error();reset();const n=o.S.z.length;for(const k of['a','b'])o.S[k]??=Array(n).fill(-1);for(const k in S)if(!Array.isArray(o.S[k])||o.S[k].length!==n)throw Error();S=o.S;heads=o.heads||{};hand=o.hand||[];rives=(Array.isArray(o.rives)?o.rives:o.shore?.length?[{p:o.shore,c:o.closed}]:[]).filter(q=>q&&Array.isArray(q.p)&&q.p.length).map(q=>({p:q.p,c:!!q.c&&q.p.length>2}));isles=(o.isles||[]).map(q=>({p:q.p,c:!!q.c}));srcs=o.srcs||[];libre();lien=o.lien&&typeof o.lien.id==='string'?o.lien:null;pname=clean(String(o.name||''));lvs=Array.from({length:Math.max(srcs.length,S.src.reduce((a,b)=>Math.max(a,b+1),0))},(_,k)=>({on:o.lvs?.[k]?.on!==false,l:+o.lvs?.[k]?.l||0}));demo=!!o.demo;fin=o.fin&&Array.isArray(o.fin.m)&&Array.isArray(o.fin.lim)?{m:o.fin.m,lim:o.fin.lim}:null;wp=lireWP(o.wp);wpi=(Array.isArray(o.wpi)?o.wpi:[]).filter(i=>typeof i==='string');sv('wv',true);sv('wn',true);sv('wpp',false);sv('fh',false);sv('silu',0);sv('sir',true);PRF=null;$('prf').hidden=true;for(const i of MASQ)sv(i,DEF[i]);for(const i of PAR)if(o.par?.[i]!=null)sv(i,o.par[i]);recompute(true);ouvreSI(o.si,o.par?.siw)}
+function apply(o){if(!o||!o.S||!Array.isArray(o.S.z))throw Error();reset();const n=o.S.z.length;for(const k of['a','b'])o.S[k]??=Array(n).fill(-1);for(const k in S)if(!Array.isArray(o.S[k])||o.S[k].length!==n)throw Error();S=o.S;heads=o.heads||{};hand=o.hand||[];rives=(Array.isArray(o.rives)?o.rives:o.shore?.length?[{p:o.shore,c:o.closed}]:[]).filter(q=>q&&Array.isArray(q.p)&&q.p.length).map(q=>({p:q.p,c:!!q.c&&q.p.length>2}));isles=(o.isles||[]).map(q=>({p:q.p,c:!!q.c}));srcs=o.srcs||[];libre();lien=o.lien&&typeof o.lien.id==='string'?o.lien:null;pname=clean(String(o.name||''));lvs=Array.from({length:Math.max(srcs.length,S.src.reduce((a,b)=>Math.max(a,b+1),0))},(_,k)=>({on:o.lvs?.[k]?.on!==false,l:+o.lvs?.[k]?.l||0}));demo=!!o.demo;fin=o.fin&&Array.isArray(o.fin.m)&&Array.isArray(o.fin.lim)?{m:o.fin.m,lim:o.fin.lim}:null;wp=lireWP(o.wp);wpi=(Array.isArray(o.wpi)?o.wpi:[]).filter(i=>typeof i==='string');sv('wv',true);sv('wn',true);sv('wpp',false);sv('fh',false);sv('silu',0);sv('sir',true);PRF=null;$('prf').hidden=true;for(const i of PAR)if(o.par?.[i]!=null)sv(i,o.par[i]);recompute(true);ouvreSI(o.si,o.par?.siw)}
 /* Chrome et Edge, page ouverte sur l'ordinateur : vraie fenêtre « Enregistrer sous », puis même fichier ensuite.
  Ailleurs : on demande le nom, et le navigateur choisit le dossier. */
 /* application Windows : la fenêtre « Enregistrer sous » vient d'Electron (voir preload.js) */
@@ -1132,7 +1117,7 @@ function carteMobile(){const{W,H,c,x0,y0,z,mk}=Gd;let ax=W,bx=-1,ay=H,by=-1;for(
  /* dureté et végétation : 0 à 250, 255 = pas de mesure */
  const fonds={};for(const k of['a','b']){const l=couche(k);if(!l.v)continue;const o=new Uint8Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const j=(y+ay)*W+x+ax;o[y*w+x]=mk[j]&&l.v[j]>=0?Math.round(l.v[j]*250):255}fonds[k]={v:b64(o),ech:l.ech}}
  const[mn,mx,st]=range(),iso=C.filter(q=>!q.l||q.p.length>2).map(q=>{let px=0,py=0;const o=[];for(const p of simp(q.p,.25)){const x=Math.round(p[0]*10),y=Math.round(p[1]*10);o.push(x-px,y-py);px=x;py=y}return[+q.l.toFixed(3),q.cl?1:0,o]});
- return{carte:1,o:o0,k:[kx,ky],W:w,H:h,c,x0:x0+ax*c,y0:y0+ay*c,z:b64(new Uint8Array(q.buffer)),fonds,zc:masqueMob(zonesVides()),es:masqueEst(),wp:wp.map(w=>{const p=xy(w.la,w.lo);return[Math.round(p[0]*10)/10,Math.round(p[1]*10)/10,w.n,w.ic,w.s?1:0]}),wpi,op:Math.max(0,Math.min(1,num('opa')/100)),st,iso,pal:{c:PALS[$('pal').value]||RL,mn,mx}}}
+ return{carte:1,o:o0,k:[kx,ky],W:w,H:h,c,x0:x0+ax*c,y0:y0+ay*c,z:b64(new Uint8Array(q.buffer)),fonds,es:masqueEst(),wp:wp.map(w=>{const p=xy(w.la,w.lo);return[Math.round(p[0]*10)/10,Math.round(p[1]*10)/10,w.n,w.ic,w.s?1:0]}),wpi,op:Math.max(0,Math.min(1,num('opa')/100)),st,iso,pal:{c:PALS[$('pal').value]||RL,mn,mx}}}
 const comp=async t=>new Uint8Array(await new Response(new Blob([t]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()),decomp=async b=>new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).text();
 const sm=t=>{$('sm').textContent=t||''};let SV={};try{SV=JSON.parse(localStorage.getItem('carto-serveur'))||{}}catch(e){}
 const svk=()=>{try{localStorage.setItem('carto-serveur',JSON.stringify(SV))}catch(e){}$('sf').hidden=!!SV.jeton;$('so').hidden=!SV.jeton;$('si').textContent=SV.jeton?`Connecté : ${SV.nom}, sur ${SV.url.replace(/^https?:\/\//,'')}`:'';if(SV.url)$('su').value=SV.url;if(SV.nom)$('sn').value=SV.nom};
@@ -1180,7 +1165,7 @@ const lab=()=>{$('rst').textContent=old?'Reprendre mes réglages':'Réinitialise
 $('rst').onclick=()=>{const cur=Object.fromEntries(PAR.map(i=>[i,gv(i)])),to=old||base();old=old?null:cur;for(const i of PAR)sv(i,to[i]);lab();recompute();msg(old?'Réglages de départ rétablis.':'Vos réglages sont repris.')};
 
 /* ---------- Démarrage ---------- */
-for(const i of PAR)$(i).addEventListener('input',()=>{old=null;lab();if(i==='wv'||i==='wn'||i==='wpp'){draw();draw3();return keep()}if(MASQ.includes(i)){clearTimeout(tq);tq=setTimeout(()=>{masques();draw()},i==='zc'?0:250);return keep()}if(i==='lay'&&$('lay').value!=='z')$('colf').checked=true;if(i==='sic'||i==='silu'||i==='sir'||i==='sip'||i==='sich'){siMaj();keep()}else if(i==='opa'||i==='siv'||i==='sio'){draw();draw3();keep()}else if(COLS.includes(i)){paint();draw();if(V3.on&&mesh3())draw3();keep()}else later()});$('v-pts').onchange=draw;$('v-exp').onchange=()=>{if(!X)tracks();info();draw()};
+for(const i of PAR)$(i).addEventListener('input',()=>{old=null;lab();if(i==='wv'||i==='wn'||i==='wpp'){draw();draw3();return keep()}if(i==='lay'&&$('lay').value!=='z')$('colf').checked=true;if(i==='sic'||i==='silu'||i==='sir'||i==='sip'||i==='sich'){siMaj();keep()}else if(i==='opa'||i==='siv'||i==='sio'){draw();draw3();keep()}else if(COLS.includes(i)){paint();draw();if(V3.on&&mesh3())draw3();keep()}else later()});$('v-pts').onchange=draw;$('v-exp').onchange=()=>{if(!X)tracks();info();draw()};
 $('v-ign').onchange=()=>{tErr=0;tiles.clear();$('ign').classList.toggle('on',$('v-ign').checked);draw()};
 if(cl){$('lp3').hidden=true;$('ph').hidden=true;$('phno').hidden=false}
 for(const i of['f-files','f-dir'])$(i).onchange=async e=>{const f=[...e.target.files];e.target.value='';await load(f)};
