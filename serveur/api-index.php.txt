@@ -324,9 +324,33 @@ if ($a === 'projet' && $m === 'POST') {
     repondre($r);
 }
 
+/* ---------- Waypoints créés sur le téléphone, en attente d'être repris par l'ordinateur ---------- */
+if ($a === 'wp' && $m === 'GET') {
+    $id = ident();
+    if (!isset(lire('projets')[$id])) refuser('Projet inconnu.', 404);
+    repondre(['wp' => array_values(lire("p/$id.wp"))]);
+}
+if ($a === 'wp' && $m === 'POST') {
+    $id = ident(); $c = corps(); $aj = [];
+    $cle = fn($k): bool => is_string($k) && (bool) preg_match('/^[0-9a-z-]{8,40}$/D', $k);
+    foreach (array_slice((array) ($c['ajouts'] ?? []), 0, 100) as $w) {
+        if (!is_array($w) || !$cle($w['i'] ?? null) || !is_numeric($w['la'] ?? null) || !is_numeric($w['lo'] ?? null) || abs($w['la']) > 85 || abs($w['lo']) > 180) refuser('Waypoint incorrect.', 400);
+        $n = trim(substr((string) preg_replace('/[^A-Za-z0-9 _-]/', '', texte($w, 'n', 40)), 0, 11));
+        $aj[$w['i']] = ['i' => $w['i'], 'n' => $n === '' ? 'Sans nom' : $n, 'la' => (float) $w['la'], 'lo' => (float) $w['lo'], 'ic' => max(0, min(255, (int) ($w['ic'] ?? 0))), 't' => max(0, (int) ($w['t'] ?? 0))];
+    }
+    $re = array_filter(array_slice((array) ($c['retraits'] ?? []), 0, 500), $cle);
+    modifier(function () use ($id, $aj, $re): void {
+        if (!isset(lire('projets')[$id])) refuser('Projet inconnu.', 404);
+        $l = array_diff_key(array_merge(lire("p/$id.wp"), $aj), array_flip($re));
+        if (count($l) > 1000) refuser('Trop de waypoints en attente.', 409);
+        ecrire("p/$id.wp", $l);
+    });
+    repondre(['ok' => true]);
+}
+
 if ($a === 'projet' && $m === 'DELETE') {
     $id = ident();
-    modifier(function () use ($id, $D): void { $l = lire('projets'); if (!isset($l[$id])) refuser('Projet inconnu.', 404); unset($l[$id]); ecrire('projets', $l); @unlink("$D/p/$id.projet.gz"); @unlink("$D/p/$id.carte.gz"); });
+    modifier(function () use ($id, $D): void { $l = lire('projets'); if (!isset($l[$id])) refuser('Projet inconnu.', 404); unset($l[$id]); ecrire('projets', $l); @unlink("$D/p/$id.projet.gz"); @unlink("$D/p/$id.carte.gz"); @unlink("$D/p/$id.wp.json"); });
     repondre(['ok' => true]);
 }
 refuser('Demande inconnue.', 404);

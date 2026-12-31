@@ -124,7 +124,7 @@ $('map').onclick = () => { plusTard = true; $('maj').hidden = true; };
   const b = $('mar'), t = 'Revenir à la version ' + b.dataset.v; if (!sur) { b.textContent = 'Confirmer le retour'; sur = setTimeout(() => { sur = 0; b.textContent = t; }, 4000); return; }
   clearTimeout(sur); sur = 0; if (occupe) return info('Attendez la fin du téléchargement en cours.'); occupe = true; b.disabled = true; b.textContent = 'Retour en cours…'; try { await changer('restaurer', info); } catch (e) { info(e.message); occupe = false; b.disabled = false; b.textContent = t; }
 }; }
-$('act').onclick = () => { actualiser(); voirVersion(true); };
+$('act').onclick = () => { actualiser(); envoyerW(); voirVersion(true); };
 $('dec').onclick = async () => { try { await api('deconnexion', { method: 'POST', body: '{}' }); } catch (e) { } jeton = null; mem.set('carto-jeton', null); enLigne = []; $('maj').hidden = $('mrp').hidden = true; formulaire(); lister(); };
 
 /* ---------- Carte ---------- */
@@ -171,9 +171,9 @@ function ouvrir(k) {
   C.lignes ||= C.iso.map(([l, f, p]) => { const o = []; let x = 0, y = 0, L = 0; for (let i = 0; i < p.length; i += 2) { x += p[i]; y += p[i + 1]; if (o.length) L += Math.hypot(p[i], p[i + 1]) / 10; o.push([x / 10, y / 10]); } return { l, z: l, r: !l, f, p: o, L }; });
   niv = borne(parseFloat(mem.get('carto-niv-' + k.id)) || 0);
   R = { st: C.st, mn: C.pal.mn, mx: C.pal.mx }; try { const q = JSON.parse(mem.get('carto-reg-' + k.id)); if (q && q.st > 0 && q.mx > q.mn) R = { st: q.st, mn: q.mn, mx: q.mx }; } catch (e) { } const av = !!(C.fonds && (C.fonds.a || C.fonds.b)); $('fds').hidden = !av; $('fdn').hidden = av; $('fa').disabled = !C.fonds?.a; $('fb').disabled = !C.fonds?.b; choixFond('z'); if (!fond) { fond = true; presse('fon', true); } dessinFond(); lignes(); preparerSI();
-  point = null; tuiles = new Map(); $('pt').hidden = true; menu(false); $('acc').hidden = true; $('vue').hidden = false; ph = true; presse('pho', true); $('cred').hidden = false; niveau(); taille(); tout(); haut(); chargerT(k); if (!suivi) localiser();
+  point = null; tuiles = new Map(); $('pt').hidden = true; menu(false); $('acc').hidden = true; $('vue').hidden = false; ph = true; presse('pho', true); $('cred').hidden = false; niveau(); taille(); chargerW(k); tout(); haut(); chargerT(k); if (!suivi) localiser();
 }
-$('ret').onclick = () => { menu(false); mode3(false); liberer3(); arreter(); $('vue').hidden = true; $('acc').hidden = false; for (const t of tuiles.values()) if (t.src) URL.revokeObjectURL(t.src); tuiles.clear(); K = C = Z = img = null; info(''); lister(); };
+$('ret').onclick = () => { envoyerW(); menu(false); mode3(false); liberer3(); arreter(); $('vue').hidden = true; $('acc').hidden = false; for (const t of tuiles.values()) if (t.src) URL.revokeObjectURL(t.src); tuiles.clear(); K = C = Z = img = null; info(''); lister(); };
 let imgS = null, baseN = null;
 function dessinFond() {
   libereN(img); libereN(imgS); imgS = null;
@@ -229,12 +229,67 @@ const ordW=(L,f)=>L.map((q,i)=>[f(q[3])>27&&f(q[3])<30?1:0,i,q]).sort((a,b)=>a[0
 /* noms : on n'écrit que ceux qui ne se chevauchent pas */
 function nomsW(g,L){const pris=[];g.font='600 14px "Fira Sans",system-ui,sans-serif';g.textAlign='left';g.textBaseline='middle';g.lineJoin='round';for(const[a,b,n]of L){const w=g.measureText(n).width+4,r=[a+13,b-28,a+13+w,b-10];if(pris.some(q=>r[0]<q[2]&&r[2]>q[0]&&r[1]<q[3]&&r[3]>q[1])||L.some(q=>q[0]!==a&&r[0]<q[0]+9&&r[2]>q[0]-9&&r[1]<q[1]&&r[3]>q[1]-29))continue;pris.push(r);g.lineWidth=4;g.strokeStyle='#fff';g.strokeText(n,a+14,b-19);g.fillStyle='#06203f';g.fillText(n,a+14,b-19)}}
 /* waypoints préparés par l'ordinateur : [x, y, nom, symbole, 1 s'il vient du sondeur] */
-let wpv = mem.get('carto-wp') !== '0'; const listeW = () => wpv && C.wp || [], coW = w => w[4] ? '#06203f' : '#a80f68';
+let wpv = mem.get('carto-wp') !== '0';
+/* WT : waypoints créés sur ce téléphone, {id, carte, n, la, lo, ic, t date en s, vis, e envoyé au serveur, x à supprimer}. WC : ceux de l'ordinateur masqués. WV : ceux à dessiner */
+let WT = [], WC = new Set(), WV = []; const listeW = () => wpv ? WV : [], coW = w => w[4] ? '#06203f' : '#a80f68';
 function dessinW() { const L = listeW().map(w => [sx(w[0]), sy(w[1]), w[2], w]).filter(p => p[0] > -150 && p[0] < cw + 20 && p[1] > -5 && p[1] < ch + 40).sort((a, b) => a[1] - b[1]); for (const [a, b, , w] of L) epingle(g, a, b, w[3], coW(w), 1.1); nomsW(g, ordW(L, w => w[3])); }
 /* en 3D : le repère flotte à la surface du jour, un fil descend jusqu'au fond */
 function dessinW3(vu) { const L = []; for (const w of listeW()) { const X = w[0] - T.mx, Y = w[1] - T.my, z = brut(w[0], w[1]), h = Math.max(niv, z == null ? Math.max(0, niv) : -z) * O.ex, a = vu(X, Y, h); if (a) L.push([a[0], a[1], w[2], w, a[2], z == null ? null : vu(X, Y, -z * O.ex)]); } L.sort((a, b) => b[4] - a[4]);
   for (const [a, b, , w, , f] of L) { if (f) for (const [co, l] of [['#fff', 4], [coW(w), 2]]) { g.strokeStyle = g.fillStyle = co; g.lineWidth = l; g.beginPath(); g.moveTo(a, b); g.lineTo(f[0], f[1]); g.stroke(); g.beginPath(); g.arc(f[0], f[1], l, 0, 7); g.fill(); } epingle(g, a, b, w[3], coW(w), 1.1); } nomsW(g, ordW(L.reverse(), w => w[3])); }
 const presW = (a, b) => { let o = null, m = 24; for (const w of listeW()) { const x = sx(w[0]) - a, y = sy(w[1]) - b, d = Math.min(Math.hypot(x, y), Math.hypot(x, y - 21)); if (d < m) { m = d; o = w; } } return o; };
+const SYM = [[3, 'Poisson'], [64, 'Souche'], [50, 'Bois'], [11, 'Rocher'], [12, 'Herbier'], [13, 'Épave'], [9, 'Danger'], [5, 'Ancre'], [23, 'Drapeau'], [27, 'Arbre'], [0, 'Normal']], symb = ic => ({ 28: 'Enregistrement', 29: 'Capture' })[ic] || SYM.find(q => q[0] === ic)?.[1] || 'Symbole ' + ic;
+let baseW = null;
+const bdw = async (mode, f) => { baseW ||= new Promise((r, j) => { const q = indexedDB.open('carto-waypoints', 1); q.onupgradeneeded = () => q.result.createObjectStore('wp', { keyPath: 'id' }).createIndex('carte', 'carte'); q.onsuccess = () => r(q.result); q.onerror = () => { baseW = null; j(q.error); }; }); const t = (await baseW).transaction('wp', mode), q = f(t.objectStore('wp')); return new Promise((r, j) => { t.oncomplete = () => r(q?.result); t.onerror = t.onabort = () => j(t.error || Error()); }); };
+const cleW = w => w[2] + '|' + w[0] + '|' + w[1];
+const trierW = () => { WV = [...(C.wp || []).filter(w => !WC.has(cleW(w))), ...WT.filter(w => w.vis && !w.x).map(w => [...xy(w.la, w.lo), w.n, w.ic, 0])]; if (point?.n && !WV.some(w => w[2] === point.n)) { point = null; $('pt').hidden = true; } };
+async function chargerW(k) {
+  WT = []; try { WC = new Set(JSON.parse(mem.get('carto-wpc-' + k.id)) || []); } catch (e) { WC = new Set(); } trierW();
+  let l = []; try { l = await bdw('readonly', o => o.index('carte').getAll(k.id)); } catch (e) { } if (K !== k) return;
+  /* ceux que l'ordinateur a repris reviennent avec la carte : la copie du téléphone ne sert plus */
+  const vus = new Set(C.wpi || []), pris = l.filter(w => vus.has(w.id)); if (pris.length) bdw('readwrite', o => { for (const w of pris) o.delete(w.id); }).catch(() => { });
+  WT = l.filter(w => !vus.has(w.id)); trierW(); dessiner();
+}
+/* envoi au serveur de ce qui attend, toutes cartes confondues ; sans réseau, tout reste ici jusqu'au prochain essai */
+let envoiW = null, encoreW = false;
+function envoyerW(vite) {
+  if (!jeton) return; if (envoiW) { encoreW = true; return envoiW; }
+  return envoiW = (async () => { do { encoreW = false; let l = []; try { l = (await bdw('readonly', o => o.getAll())).filter(w => w.x || !w.e); } catch (e) { return; }
+    for (const id of new Set(l.map(w => w.carte))) for (let L = l.filter(w => w.carte === id); L.length;) { const q = L.splice(0, 80), sup = q.filter(w => w.x), aj = q.filter(w => !w.x); let perdu = false;
+      try { await api('wp&id=' + id, { method: 'POST', keepalive: !!vite, body: JSON.stringify({ ajouts: aj.map(w => ({ i: w.id, n: w.n, la: w.la, lo: w.lo, ic: w.ic, t: w.t })), retraits: sup.map(w => w.id) }) }); } catch (e) { if (e.code !== 404) return; perdu = true; }
+      await bdw('readwrite', o => { for (const w of sup) o.delete(w.id); if (!perdu) for (const w of aj) { const g = o.get(w.id); g.onsuccess = () => { if (g.result && !g.result.x) o.put({ ...g.result, e: true }); }; } });
+      if (!perdu) for (const w of WT) if (aj.some(v => v.id === w.id)) w.e = true; if ($('wps').open) listerW(); } } while (encoreW); })().catch(() => { }).finally(() => { envoiW = null; });
+}
+const dessinS = (ic, co) => { const c = el('canvas'), r = devicePixelRatio || 1; c.width = 30 * r; c.height = 36 * r; const q = c.getContext('2d'); q.scale(r, r); epingle(q, 15, 33, ic, co, .98); c.setAttribute('aria-hidden', 'true'); return c; };
+let posW = null, icW = +(mem.get('carto-wpic') ?? 3);
+const nomsPris = () => new Set([...(C.wp || []).map(w => w[2]), ...WT.filter(w => !w.x).map(w => w.n)].map(n => n.toLowerCase()));
+/* position : le point choisi sur la carte, sinon le bateau à l'instant où le bouton est touché */
+function nouveauW() {
+  const f = moi && Date.now() - moi.t < 25000, [x0, y0, x1, y1] = cadre(C), pres = f && moi.x > x0 - 1000 && moi.x < x1 + 1000 && moi.y > y0 - 1000 && moi.y < y1 + 1000; posW = point && !point.n ? ll(point[0], point[1]) : pres ? ll(moi.x, moi.y) : null;
+  $('wpo').textContent = point && !point.n ? 'Au point que vous avez choisi sur la carte.' : pres ? `À la position du bateau, à ${Math.max(1, Math.round(moi.p))} m près.` : f ? 'Vous êtes loin de cette carte. Fermez cette fenêtre, touchez la carte en 2D à l\'endroit voulu, puis de nouveau ce bouton.' : 'Votre position n\'est pas encore connue. Réessayez dans quelques secondes, ou touchez d\'abord la carte en 2D à l\'endroit voulu.';
+  $('wpc').hidden = $('wpa').hidden = !posW; $('wpx').textContent = posW ? 'Annuler' : 'Fermer'; $('wpe').hidden = true;
+  if (posW) { const p = nomsPris(); let k = 1; while (p.has('tel' + String(k).padStart(2, '0'))) k++; $('wpm').value = 'TEL' + String(k).padStart(2, '0'); symboles(); } else if (suivi == null) localiser();
+  $('wpn').showModal(); $('wpt').focus();
+}
+function symboles() { if (!$('wpg').childElementCount) $('wpg').append(...SYM.map(([ic, n]) => { const b = bouton(null, () => { icW = ic; mem.set('carto-wpic', ic); symboles(); }); b.type = 'button'; b.dataset.ic = ic; b.setAttribute('role', 'radio'); b.append(dessinS(ic, '#a80f68'), el('span', n)); return b; })); for (const b of $('wpg').children) b.setAttribute('aria-checked', +b.dataset.ic === icW); }
+$('bwp').onclick = nouveauW; $('wpx').onclick = () => $('wpn').close(); $('wpm').oninput = () => { $('wpe').hidden = true; };
+$('wpf').onsubmit = async e => {
+  e.preventDefault(); if (!posW) return $('wpn').close(); const dire = t => { $('wpe').textContent = t; $('wpe').hidden = false; }, v = $('wpm').value.trim(), n = v.normalize('NFD').replace(/[^A-Za-z0-9 _-]/g, '').replace(/ +/g, ' ').trim().slice(0, 11);
+  if (!n) return dire('Donnez un nom.'); if (n !== v) { $('wpm').value = n; return dire('Le sondeur n\'accepte ni accent ni signe spécial. Voici le nom corrigé : touchez Enregistrer.'); } if (nomsPris().has(n.toLowerCase())) return dire('Ce nom est déjà pris sur cette carte.');
+  const m = Date.now(), k = K, w = { id: m + '-' + Math.random().toString(36).slice(2, 8), carte: K.id, n, la: posW[0], lo: posW[1], ic: icW, t: Math.floor(m / 1000), vis: true, e: false }; posW = null; /* un double appui n'en crée qu'un */
+  try { await bdw('readwrite', o => o.put(w)); } catch (x) { posW = [w.la, w.lo]; return dire('Enregistrement impossible : vérifiez la place libre.'); }
+  $('wpn').close(); if (K !== k) return; WT.push(w); if (!wpv) { wpv = true; mem.set('carto-wp', null); } if (point && !point.n) { point = null; $('pt').hidden = true; } trierW(); haut(); dessiner(); navigator.storage?.persist?.().catch(() => { }); envoyerW();
+};
+function listerW() {
+  const ligne = (w, n, sous, vis, bas, sup) => { const r = el('div', null, 'tr'), b = bouton(null, () => { const v = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', v); bas(v); if (v && !wpv) { wpv = true; mem.set('carto-wp', null); listerW(); } trierW(); haut(); dessiner(); }, 'tv'), x = el('span', n); x.append(el('small', sous)); b.append(dessinS(w[3], coW(w)), x); b.setAttribute('aria-pressed', vis); r.append(b);
+    if (sup) { let sur = 0; const p = bouton(null, () => { if (!sur) { p.classList.add('sur'); p.textContent = 'Effacer ?'; sur = setTimeout(() => { sur = 0; p.classList.remove('sur'); p.replaceChildren($('tpo').content.cloneNode(true)); }, 4000); return; } clearTimeout(sur); sup(); }, 'tp'); p.append($('tpo').content.cloneNode(true)); p.setAttribute('aria-label', 'Effacer ' + n); r.append(p); } return r; };
+  const T = WT.filter(w => !w.x).sort((a, b) => b.t - a.t), P = (C.wp || []).slice().sort((a, b) => a[2].localeCompare(b[2], 'fr', { numeric: true })), hautL = $('wsl').scrollTop;
+  $('wsl').replaceChildren(...T.map(w => ligne([0, 0, w.n, w.ic, 0], w.n, `${symb(w.ic)}, ${w.e ? 'envoyé' : 'pas encore envoyé'}`, w.vis, v => { w.vis = v; bdw('readwrite', o => o.put({ ...w })).catch(() => { }); }, () => { w.x = true; bdw('readwrite', o => o.put({ ...w })).then(() => envoyerW()).catch(() => { }); trierW(); listerW(); haut(); dessiner(); })),
+    ...P.map(w => ligne(w, w[2], `${symb(w[3])}, ${w[4] ? 'du sondeur' : 'de l\'ordinateur'}`, !WC.has(cleW(w)), v => { v ? WC.delete(cleW(w)) : WC.add(cleW(w)); mem.set('carto-wpc-' + K.id, WC.size ? JSON.stringify([...WC]) : null); })));
+  $('wsl').scrollTop = hautL; $('wsv').hidden = !!(T.length + P.length); $('wsi').hidden = !P.length && wpv; $('wsi').textContent = (wpv ? '' : 'Tous sont masqués dans « Réglage carte ». ') + (P.length ? 'Ceux de l\'ordinateur et du sondeur s\'effacent depuis l\'ordinateur.' : '');
+}
+$('bws').onclick = () => { menu(false); listerW(); $('wps').showModal(); $('wst').focus(); envoyerW(); }; $('wsf').onclick = () => $('wps').close();
+document.addEventListener('visibilitychange', () => { envoyerW(document.hidden); }); addEventListener('online', () => envoyerW()); addEventListener('pagehide', () => envoyerW(true));
+
 /* bateau vu de dessus, proue vers le haut avant rotation */
 function bateau2(a, b, cap, vieux) {
   const co = vieux ? '#6b6b6b' : '#a80f68', coque = k => { g.beginPath(); g.moveTo(0, -25 * k); g.bezierCurveTo(6 * k, -18 * k, 10.5 * k, -9 * k, 10.5 * k, 2 * k); g.lineTo(9 * k, 19 * k); g.quadraticCurveTo(0, 21 * k, -9 * k, 19 * k); g.lineTo(-10.5 * k, 2 * k); g.bezierCurveTo(-10.5 * k, -9 * k, -6 * k, -18 * k, 0, -25 * k); g.closePath(); };
@@ -352,10 +407,10 @@ function niveau(d = 0) { niv = borne(niv + d); if (d) { mem.set('carto-niv-' + K
 /* menu et fenêtres */
 const menu = v => { $('menu').hidden = !v; $('mb').setAttribute('aria-expanded', v); $('mb').setAttribute('aria-label', v ? 'Fermer le menu' : 'Menu de la carte'); };
 $('mb').onclick = () => menu($('menu').hidden); $('menu').addEventListener('click', e => { if (e.target.closest('button')) menu(false); });
-$('bniv').onclick = () => $('niv').showModal(); $('nfe').onclick = () => $('niv').close(); for (const d of ['niv', 'reg', 'trs']) $(d).addEventListener('click', e => { if (e.target === $(d)) $(d).close(); });
+$('bniv').onclick = () => $('niv').showModal(); $('nfe').onclick = () => $('niv').close(); for (const d of ['niv', 'reg', 'trs', 'wps']) $(d).addEventListener('click', e => { if (e.target === $(d)) $(d).close(); });
 const nb = v => v.toLocaleString('fr-FR', { maximumFractionDigits: 2, useGrouping: false }), lu = i => { const t = $(i).value.trim().replace(',', '.'); return /^\d+(\.\d*)?$|^\.\d+$/.test(t) ? parseFloat(t) : NaN; };
 const remplir = q => { $('rst').value = nb(q.st); $('rmn').value = nb(q.mn); $('rmx').value = nb(q.mx); $('rerr').hidden = true; };
-$('breg').onclick = () => { remplir(R); $('rel').hidden = $('reau').hidden = !trois; $('rwp').hidden = !C.wp?.length; $('wpv').checked = wpv; $('eau').checked = eau; $('por').checked = porte; $('pom').value = nb(porteM); $('reg').showModal(); /* le titre prend la main, pas le premier champ : sinon le clavier s'ouvre */ $('regt').focus(); }; $('rfe').onclick = () => $('reg').close(); $('rde').onclick = () => remplir({ st: C.st, mn: C.pal.mn, mx: C.pal.mx });
+$('breg').onclick = () => { remplir(R); $('rel').hidden = $('reau').hidden = !trois; $('rwp').hidden = !C.wp?.length && !WT.some(w => !w.x); $('wpv').checked = wpv; $('eau').checked = eau; $('por').checked = porte; $('pom').value = nb(porteM); $('reg').showModal(); /* le titre prend la main, pas le premier champ : sinon le clavier s'ouvre */ $('regt').focus(); }; $('rfe').onclick = () => $('reg').close(); $('rde').onclick = () => remplir({ st: C.st, mn: C.pal.mn, mx: C.pal.mx });
 $('rf').oninput = e => { if (e.target.id !== 'ex' && e.target.id !== 'eau' && e.target.id !== 'wpv') $('rerr').hidden = true; };
 /* la portée agit tout de suite, sans « Appliquer » */
 const bonneP = v => v >= 1 && v <= 500, avisP = () => { $('rerr').textContent = 'La portée doit être comprise entre 1 et 500 m.'; $('rerr').hidden = false; };
@@ -580,7 +635,7 @@ new ResizeObserver(() => { if (C && !$('vue').hidden && ($('vue').clientWidth !=
 
 /* bouton Retour d'Android : une étape d'historique par écran ouvert (carte, enregistrement en cours, 3D, menu, fenêtre). Rien de ceci ne tourne sur iPhone. */
 if (/Android/i.test(navigator.userAgent)) {
-  const FEN = ['niv', 'reg', 'trs']; let n = history.state?.n || 0, attend = false, averti = 0;
+  const FEN = ['niv', 'reg', 'trs', 'wps', 'wpn']; let n = history.state?.n || 0, attend = false, averti = 0;
   const pile = () => { const l = []; if (!$('vue').hidden) { l.push('vue'); if (enr && !averti) l.push('enr'); if (trois) l.push('3d'); if (!$('menu').hidden) l.push('menu'); if (FEN.some(d => $(d).open)) l.push('fen'); } return l; };
   const accorde = () => { if (attend) return; const p = pile().length; while (n < p) history.pushState({ n: ++n }, ''); if (n > p) { attend = true; history.go(p - n); } };
   const fermeUn = q => { if (q === 'fen') for (const d of FEN) $(d).close(); else if (q === 'menu') menu(false); else if (q === '3d') mode3(false); else if (q === 'vue') $('ret').click(); else { averti = Date.now(); $('etat').textContent = 'Enregistrement en cours. Retour encore une fois pour quitter la carte : la trace sera gardée.'; } };
@@ -590,5 +645,5 @@ if (/Android/i.test(navigator.userAgent)) {
   accorde();
 }
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
-lister().then(actualiser).then(() => { const v = mem.get('carto-maj'); if (v) { mem.set('carto-maj', null); if ($('ver').textContent.includes(v)) info(`L'application est maintenant en version ${v}.`); } voirVersion(); });
+lister().then(actualiser).then(() => { envoyerW(); const v = mem.get('carto-maj'); if (v) { mem.set('carto-maj', null); if ($('ver').textContent.includes(v)) info(`L'application est maintenant en version ${v}.`); } voirVersion(); });
 }
