@@ -9,21 +9,22 @@
   ]
  },
  "serveur": {
-  "version": "1.20.0",
+  "version": "1.21.0",
   "notes": [
-   "Recherche de postes directement sur le téléphone, même sans réseau : menu de la carte, « Régler les postes »",
-   "Les réglages agissent tout de suite et suivent le niveau de l’eau du jour"
+   "Recherche de postes directement sur le téléphone, même sans réseau : menu de la carte, « Postes »",
+   "Les réglages agissent tout de suite et suivent le niveau de l’eau du jour",
+   "Une seule ligne « Postes » dans le menu, avec le nombre d’endroits trouvés"
   ],
   "fichiers": [
    {
     "n": "index.html",
     "de": "serveur/index.html.txt",
-    "sha256": "7b452b03ffa6a2332637202692c1b0966d9a774e06bbe7184943c19486738a9c"
+    "sha256": "58a700ae7de5ccb943c8fd313fb5b601fa8d8a13d7e044467d1866ee38df39ea"
    },
    {
     "n": "app.js",
     "de": "serveur/app.js.txt",
-    "sha256": "eb95822ebd82b38b55cf8dbc9797ef6da75ad89638a7ea20a7d4b37be1f4733a"
+    "sha256": "2f7bf9a15861d22c414a6db37099f49b0c4533fab450f94aa0a61127cac600b2"
    },
    {
     "n": "titre.webp",
@@ -58,7 +59,7 @@
    {
     "n": "sw.js",
     "de": "serveur/sw.js.txt",
-    "sha256": "660c6ab438e257e81a0e62b80aa0e5adb53aef97538f9cf0d60db6faf16bbc0d"
+    "sha256": "fb02ca2d42380170cb1966bc772edeacf1f2b2a1f95314bedddef05e29565eba"
    }
   ]
  }

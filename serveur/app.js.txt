@@ -369,7 +369,7 @@ function chercher() {
   if (!n) return 'Aucun endroit ne réunit tous ces critères.'; MP = masque({ W, H, c, x0: C.x0, y0: C.y0 }, [255, 0, 200, 255], i => m[i]);
   const s = a * c * c; return `${n} endroit${n > 1 ? 's' : ''}, ${s >= 1e4 ? nb(Math.round(s / 1e3) / 10) + ' ha' : Math.round(s).toLocaleString('fr-FR') + ' m²'}, en rose sur la carte.`;
 }
-function majP() { const t = pos || $('pod').open ? chercher() : ''; $('pores').textContent = t; presse('pos', pos); $('poon').checked = pos; dessiner(); }
+function majP() { const t = pos || $('pod').open ? chercher() : ''; $('pores').textContent = t; $('poet').textContent = pos ? (/^\d+ endroits?|^Aucun/.exec(t) || [''])[0].toLowerCase() : ''; $('poon').checked = pos; dessiner(); }
 const gardeP = () => mem.set('carto-postes-' + K.id, vide(PC) && !pos ? null : JSON.stringify({ ...PC, on: pos }));
 function reprendreP() {
   PC = { ...P0 }; ESM = MP = null; pos = false; const ok = v => v == null || typeof v === 'number' && v >= 0;
@@ -381,14 +381,14 @@ function montreP() {
   const t = []; if (niv) t.push(`Profondeurs au niveau d'eau du jour (${$('nv').textContent}).`); if (C.es) t.push('Les zones estimées ne comptent pas.'); else if (C.es === undefined) t.push('Si ce projet a été finalisé, renvoyez-le depuis l\'ordinateur pour écarter les zones estimées.'); if (!C.fonds?.a || !C.fonds?.b) t.push(`Cette carte ne contient pas ${C.fonds?.a ? 'la végétation' : C.fonds?.b ? 'la dureté' : 'la dureté ni la végétation'}.`); if (trois) t.push('Les postes se voient sur la carte à plat, pas en 3D.'); $('ponote').textContent = t.join(' '); $('ponote').hidden = !t.length;
 }
 const ouvreP = () => { menu(false); montreP(); $('pod').showModal(); $('podt').focus(); majP(); };
-$('bpo').onclick = ouvreP; $('pos').onclick = () => { if (!pos && vide(PC)) return ouvreP(); pos = !pos; gardeP(); majP(); if (pos) $('etat').textContent = trois ? 'Les postes se voient sur la carte à plat.' : $('pores').textContent; };
+$('bpo').onclick = ouvreP;
 /* chaque réglage agit tout de suite et allume les postes */
 function litP() {
   const nv = i => $(i).value.trim() === '' ? null : lu(i), q = { n: nv('pon'), x: nv('pox'), du: $('podu').value, ve: $('pove').value, ca: $('poca').checked, pp: lu('popp'), di: lu('podi') }; $('pocs').hidden = !q.ca;
   if (Number.isNaN(q.n) || Number.isNaN(q.x) || !(q.pp >= 1) || !(q.di >= 0)) { $('pores').textContent = 'Un des nombres n\'est pas valable.'; return; } PC = q; pos = !vide(PC); gardeP(); majP();
 }
-$('pof').addEventListener('input', e => { clearTimeout(tP); const k = K; if (e.target.id === 'poon') { pos = $('poon').checked; gardeP(); return majP(); } $('pocs').hidden = !$('poca').checked; tP = setTimeout(() => { if (K === k && C) litP(); }, e.target.inputMode === 'decimal' ? 350 : 0); });
-$('pof').onsubmit = e => { e.preventDefault(); clearTimeout(tP); litP(); $('pod').close(); }; $('poef').onclick = () => { clearTimeout(tP); PC = { ...P0 }; pos = false; gardeP(); montreP(); majP(); };
+$('pof').addEventListener('input', e => { clearTimeout(tP); tP = 0; const k = K; if (e.target.id === 'poon') { pos = $('poon').checked; gardeP(); return majP(); } $('pocs').hidden = !$('poca').checked; tP = setTimeout(() => { tP = 0; if (K === k && C) litP(); }, e.target.inputMode === 'decimal' ? 350 : 0); });
+$('pof').onsubmit = e => { e.preventDefault(); if (tP) { clearTimeout(tP); tP = 0; litP(); } $('pod').close(); }; $('poef').onclick = () => { clearTimeout(tP); tP = 0; PC = { ...P0 }; pos = false; gardeP(); montreP(); majP(); };
 function dessinM() {
   if (!(pos && MP) && !(zon && MZ)) return;
   const r = Math.min(1.5, cv.width / cw), w = Math.round(cw * r), h = Math.round(ch * r); calM ||= document.createElement('canvas'); if (calM.width !== w || calM.height !== h) { calM.width = w; calM.height = h; }
