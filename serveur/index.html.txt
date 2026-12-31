@@ -55,7 +55,7 @@ dialog{color-scheme:dark;background:var(--nuit);color:#fff;border:1px solid #fff
 dialog button:not(.p){background:transparent;border-color:#ffffff66}dialog label input{background:#ffffff14;border-color:#ffffff80}dialog :focus-visible{outline-color:#ff9fd0}#rel input{accent-color:#ff9fd0}#rerr{color:#ff9fd0;font-weight:600}
 #mrp{text-align:center}
 #acc #liste>p.m{background:#ffffff80;border-radius:12px;padding:10px 14px;color:#070d18}
-#man{margin:6px 0 0;padding-left:20px}#man li{margin:0 0 4px}#mae{margin:8px 0 0}
+#wpv{width:28px;min-height:28px;height:28px;justify-self:start}#man{margin:6px 0 0;padding-left:20px}#man li{margin:0 0 4px}#mae{margin:8px 0 0}
 /* accueil : photo de fond fixe, cadres blancs */
 #acc::before{content:"";position:fixed;inset:0;z-index:-1;background:#8d9aa8 url(fond.jpg) 0 50%/cover}
 #acc{padding-top:calc(env(safe-area-inset-top) + 24px)}#acc h1{margin:0 0 18px}#acc h1 img{display:block;width:100%;max-width:440px;height:auto;margin:auto}
@@ -84,7 +84,7 @@ dialog button:not(.p){background:transparent;border-color:#ffffff66}dialog label
 <section id="maj" class="l" hidden><h2 id="mat"></h2><ul id="man"></ul><p class="m" id="mae" role="status" hidden></p><div class="b" id="mab"><button class="p" id="mao">Mettre à jour</button><button id="map">Plus tard</button></div></section>
 <section id="liste"></section>
 <div class="b" id="pied" hidden><button id="act">Actualiser</button><button id="dec">Se déconnecter</button></div>
-<p class="m">Aide personnelle à la pêche et au repérage. Ne pas utiliser pour la sécurité de la navigation. Photos aériennes : © IGN.</p><p class="m" id="ver">Version 1.16.0</p><p id="mrp" hidden><button id="mar"></button></p></main>
+<p class="m">Aide personnelle à la pêche et au repérage. Ne pas utiliser pour la sécurité de la navigation. Photos aériennes : © IGN.</p><p class="m" id="ver">Version 1.17.0</p><p id="mrp" hidden><button id="mar"></button></p></main>
 <section id="vue" hidden><canvas id="c3" hidden aria-hidden="true"></canvas><canvas id="cv" aria-label="Carte des profondeurs"></canvas><div id="cred" hidden>© IGN</div><div id="leg" hidden><b id="legt"></b><i></i><span>faible</span><span>forte</span></div>
 <i id="ins"></i>
 <div id="zone"><div id="sur"><div id="menu" hidden><div id="fds" role="group" aria-label="Colorer selon"><button id="fz" aria-pressed="true">Profondeur</button><button id="fa" aria-pressed="false">Dureté</button><button id="fb" aria-pressed="false">Végétation</button></div><p id="fdn">Pour voir la dureté et la végétation, renvoyez ce projet depuis l'ordinateur, puis mettez la carte à jour.</p><button id="pho" aria-pressed="false">Photo aérienne</button><button id="fon" aria-pressed="true">Couleurs</button><button id="sib" aria-pressed="false" hidden>Side Imaging</button><button id="b3" aria-pressed="false">Vue 3D</button><button id="cad">Tout voir</button><button id="bniv">Niveau de l'eau<span id="nv2"></span></button><button id="btr">Traces</button><button id="breg">Réglage carte</button></div><button id="tra" aria-pressed="false" aria-label="Enregistrer ma trace"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="5" cy="19" r="2.6"/><circle cx="19" cy="5" r="2.6"/><path d="M7.6 19H16a3.5 3.5 0 0 0 0-7H8a3.5 3.5 0 0 1 0-7h8.4"/></svg></button><button id="gps" aria-pressed="false" aria-label="Recentrer sur ma position"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/><path d="M12 1.5V5M12 19v3.5M1.5 12H5M19 12h3.5"/></svg></button><div id="pt" hidden></div></div>
@@ -95,6 +95,7 @@ dialog button:not(.p){background:transparent;border-color:#ffffff66}dialog label
 <label class="r">Couleurs jusqu'à (m)<input id="rmx" inputmode="decimal" autocomplete="off"></label>
 <div class="r" id="rpo"><label for="pom">Portée autour du bateau (m)</label><span><input type="checkbox" id="por" aria-label="Afficher la portée"><input id="pom" inputmode="decimal" autocomplete="off"></span></div>
 <label id="rel" hidden>Relief de la vue 3D <output id="exo"></output><input type="range" id="ex" min="1" max="60" step="1"></label>
+<label id="rwp" class="r" hidden>Waypoints<input type="checkbox" id="wpv"></label>
 <label id="reau" class="r" hidden>Surface de l'eau<input type="checkbox" id="eau"></label>
 <p id="rerr" role="alert" hidden></p>
 <div class="b"><button class="p" id="rok">Appliquer</button><button type="button" id="rfe">Fermer</button></div><div class="b"><button type="button" id="rde">Reprendre les réglages de l'ordinateur</button></div></form></dialog>

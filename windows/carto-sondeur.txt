@@ -36,6 +36,7 @@ main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 350px;min-height:0}
 #hint,#read{position:absolute;left:10px;background:var(--panel);border-radius:6px;padding:6px 10px;font-size:14px;max-width:calc(100% - 20px)}
 #hint{bottom:48px;max-width:calc(100% - 210px)}#hint{pointer-events:none}#hint :is(button,label,input){pointer-events:auto}#hint .row{margin-top:6px}#hint .row>button{flex:none;min-height:36px;padding:4px 12px}#read{bottom:10px;font-variant-numeric:tabular-nums}#hint:empty,#read:empty{display:none}
 #ph[hidden]{display:none}#ign{position:absolute;right:10px;bottom:112px;background:var(--panel);border-radius:4px;padding:2px 8px;font-size:13px;display:none}#leg{position:absolute;right:10px;bottom:60px;width:170px;background:var(--panel);border-radius:6px;padding:7px 9px 4px;font-size:13px;display:flex;flex-wrap:wrap;justify-content:space-between}#leg[hidden]{display:none}#leg i{flex:0 0 100%;height:10px;border-radius:3px}#ign.on{display:block}
+#c3w{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}#wl>div{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;border-top:1px solid var(--line);padding:7px 0}#wl span{flex:1 1 130px;color:var(--ink);font-size:15px;overflow-wrap:anywhere}#wl small{display:block;color:var(--mut);font-size:13px}#wl button{min-height:36px;padding:4px 10px;font-size:14px}#wl{max-height:420px;overflow:auto}#hint .err{color:var(--acc);font-weight:500;margin:6px 0 0}#hint select{min-height:36px;width:auto}#hint #wn_{width:130px;border:1px solid var(--line);border-radius:6px;background:transparent;padding:6px 8px}
 #v3{position:absolute;inset:0;background:var(--bg);display:none}#v3.on{display:block}#c3{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}#t3{position:absolute;left:10px;right:10px;top:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;pointer-events:none}#t3>*{pointer-events:auto}#t3 label{background:var(--panel);border:1px solid var(--line);border-radius:6px;min-height:44px;padding:4px 12px;display:flex;gap:8px;align-items:center}#t3 [hidden]{display:none}#t3 input[type=range]{width:130px;accent-color:var(--acc)}#t3 output{min-width:3.2em;font-variant-numeric:tabular-nums}#h3{position:absolute;left:10px;bottom:10px;margin:0;background:var(--panel);border-radius:6px;padding:6px 10px;font-size:14px;max-width:calc(100% - 20px)}
 #fnd{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);width:min(620px,calc(100% - 24px));background:var(--panel);border:2px solid var(--acc);border-radius:10px;padding:14px 18px;box-shadow:0 8px 32px #0006}#fnd[hidden]{display:none}#fnd p{margin:6px 0 12px}#fnd b{font-size:18px}
 #bbar[aria-pressed=true]{background:#6a2cff;border-color:#6a2cff;color:#fff}#bbar{border-color:#6a2cff}
@@ -54,13 +55,13 @@ main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 350px;min-height:0}
 <form id="nm"><label for="nmi">Nom du projet</label><input id="nmi" maxlength="80" autocomplete="off"><button class="main">Enregistrer</button><button type="button" id="nmx">Annuler</button><p id="nmp"></p></form>
 <dialog id="iad" aria-labelledby="iat"><h2 id="iat">Image A4 de la carte</h2><p id="iaq"></p><div class="row"><button class="main" id="iao">Avec le nom</button><button id="ian">Sans le nom</button><button id="iax">Annuler</button></div></dialog>
 <main><div id="map"><canvas id="cv" aria-label="Carte des profondeurs"></canvas>
-<div id="tools"><button data-t="pan" aria-pressed="true">Déplacer</button><button data-t="lasso">Lasso</button><button data-t="add">Ajouter une sonde</button><button data-t="shore">Tracer la rive</button><button data-t="isle">Tracer une île</button><button id="s-clr" disabled>Effacer la rive</button><button id="undo" disabled>Annuler</button><button id="redo" disabled>Rétablir</button><button id="fit">Recentrer</button><button id="only" aria-pressed="false">Sondes seules</button><button id="b3">Vue 3D</button><button id="ia">Image A4</button></div>
+<div id="tools"><button data-t="pan" aria-pressed="true">Déplacer</button><button data-t="lasso">Lasso</button><button data-t="add">Ajouter une sonde</button><button data-t="shore">Tracer la rive</button><button data-t="isle">Tracer une île</button><button data-t="wp">Waypoint</button><button id="s-clr" disabled>Effacer la rive</button><button id="undo" disabled>Annuler</button><button id="redo" disabled>Rétablir</button><button id="fit">Recentrer</button><button id="only" aria-pressed="false">Sondes seules</button><button id="b3">Vue 3D</button><button id="ia">Image A4</button></div>
 <div id="hint" role="status"></div><div id="read"></div>
 <div id="ign">Photo : © IGN</div><div id="leg" hidden><i></i><span></span><span></span></div>
 <div id="sel"><b id="seln"></b><div class="row"><button id="s-del">Supprimer</button><button id="s-res">Rétablir</button></div>
 <label class="row">Décaler de (m) <input id="s-dz" type="number" step="0.1" value="0.5"></label><div class="row"><button id="s-shift">Appliquer</button><button id="s-x">Fermer</button></div><div class="row"><button id="s-riv"></button></div></div>
 <div id="fnd" role="alertdialog" aria-labelledby="fnt" aria-describedby="fnp" hidden><b id="fnt"></b><p id="fnp"></p><div class="row" id="fnb"></div></div>
-<div id="v3"><canvas id="c3" aria-label="Vue du fond en trois dimensions"></canvas><div id="t3"><button id="x3" class="main">Retour à la carte</button><label>Relief <input type="range" id="ex3" min="1" max="60" step="1" value="10"><output id="o3"></output></label><label id="lp3"><input type="checkbox" id="p3">Photo aérienne</label><label><input type="checkbox" id="w3">Surface de l'eau</label><button id="top3">Vue de dessus</button><button id="fit3">Recentrer</button><button id="ia3">Image A4</button></div><p id="h3">Glissez pour tourner, molette ou deux doigts pour zoomer, Maj + glisser pour déplacer.</p></div>
+<div id="v3"><canvas id="c3" aria-label="Vue du fond en trois dimensions"></canvas><canvas id="c3w" aria-hidden="true"></canvas><div id="t3"><button id="x3" class="main">Retour à la carte</button><label>Relief <input type="range" id="ex3" min="1" max="60" step="1" value="10"><output id="o3"></output></label><label id="lp3"><input type="checkbox" id="p3">Photo aérienne</label><label><input type="checkbox" id="w3">Surface de l'eau</label><button id="top3">Vue de dessus</button><button id="fit3">Recentrer</button><button id="ia3">Image A4</button></div><p id="h3">Glissez pour tourner, molette ou deux doigts pour zoomer, Maj + glisser pour déplacer.</p></div>
 </div>
 <style>
 aside{overflow:auto;background:var(--panel);border-left:1px solid var(--line);border-top:1px solid var(--line);padding:4px 16px 24px}
@@ -112,6 +113,15 @@ aside p{margin:6px 0;font-size:14px;color:var(--mut)}aside .full{width:100%;marg
 <label>Opacité (%)<input type="number" id="sio" min="10" max="100" step="10" value="100"></label>
 <label>Luminosité (-100 à 100)<input type="number" id="silu" min="-100" max="100" step="10" value="0"></label><label>Contraste (%)<input type="number" id="sic" min="20" max="300" step="10" value="100"></label>
 <label class="w">Couleurs<select id="sip"><option value="ambre">Ambre</option><option value="gris">Gris</option><option value="bleu">Bleu</option></select></label><label class="w" style="grid-template-columns:auto minmax(0,1fr)">Chevauchement<select id="sich"><option value="net">Le plus net</option><option value="moy">Moyenne</option></select></label><label class="c"><input type="checkbox" id="sir" checked><span>Couper à la rive et aux îles</span></label><p id="sinv"><b>Niveau de l'eau :</b> 0 si l'eau arrivait à la rive tracée, -1,75 si le lac était plus bas de 1,75 m ; l'image s'arrête alors à l'isobathe 1,75 m. Il est calculé en comparant les profondeurs de l'enregistrement à celles de la carte. Vous pouvez le corriger ; videz la case pour revenir au calcul.</p><p id="sirn" hidden>Tracez une rive ou une île pour couper l'image : ce projet n'en a pas.</p><p id="sih" hidden></p></div></details>
+<details open><summary>Waypoints</summary>
+<p id="w0">Chargez le fichier DATA.HWR du dossier MATRIX pour voir ceux du sondeur, ou créez-en avec le bouton « Waypoint » de la carte.</p>
+<div id="wl"></div>
+<label class="c"><input type="checkbox" id="wv" checked><span>Afficher les waypoints</span></label>
+<label class="c"><input type="checkbox" id="wn" checked><span>Afficher leurs noms</span></label>
+<label class="c"><input type="checkbox" id="wpp"><span>Les inclure dans « Exporter pour partager »</span></label>
+<button class="full" id="x-wp" disabled>Exporter pour le sondeur (HWR)</button>
+<p>Le fichier zip contient un dossier MATRIX à copier sur une carte SD vide. Seuls les waypoints créés ici sont exportés, pour éviter les doublons.</p>
+</details>
 <details id="fin_" open><summary>Finalisation du projet</summary>
 <p id="fin0">Comble les zones sans sondage, à l'intérieur de la rive, d'après les sondes et les pentes mesurées autour. Vos sondes ne changent pas.</p>
 <button class="full" id="fgo">Finaliser le projet</button><button class="full" id="fno" hidden>Retirer la finalisation</button>
@@ -150,7 +160,7 @@ const $=i=>document.getElementById(i),cv=$('cv'),g0=cv.getContext('2d'),D=Math.P
 const num=i=>{const v=parseFloat($(i).value);return isFinite(v)?v:0};
 const F=(v,d=1)=>v.toLocaleString('fr-FR',{minimumFractionDigits:d,maximumFractionDigits:d});
 const msg=t=>{$('msg').textContent=t||''};
-const PAR=['draft','level','lag','zmin','zmax','spike','tide','step','cell','reach','smooth','tmax','pmax','lmin','colf','coll','lay','pal','cmin','cmax','opa','siv','sio','sic','sip','sich','silu','sir','fh'],COLS=['colf','coll','lay','pal','cmin','cmax'];
+const PAR=['draft','level','lag','zmin','zmax','spike','tide','step','cell','reach','smooth','tmax','pmax','lmin','colf','coll','lay','pal','cmin','cmax','opa','siv','sio','sic','sip','sich','silu','sir','fh','wv','wn','wpp'],COLS=['colf','coll','lay','pal','cmin','cmax'];
 const gv=i=>$(i).type==='checkbox'?$(i).checked:$(i).value,sv=(i,v)=>{const e=$(i);if(e.type==='checkbox')e.checked=v===true||v==='true';else e.value=v;if(e.tagName==='SELECT'&&e.selectedIndex<0)e.selectedIndex=0};
 
 /* ---------- Projection Humminbird : Mercator, rayon 6378388 m ---------- */
@@ -163,12 +173,14 @@ const toEN=(lat,lon)=>[Math.round(lon*D*R),Math.round(R*Math.asinh(Math.tan(lat*
 let aic=null,S,heads,lvs,hand,rives,act=null,isles,srcs,demo=false,undo=[],redo=[],sel=null;
 /* fin : finalisation validée ; m = trous de pleine eau acceptés (boîtes lat/lon), lim = traits de rive qui ne sont pas des berges */
 let fin=null;
+/* waypoints : {n nom, la, lo, ic symbole, t date en s, s vrai s'il vient du sondeur, x vrai s'il a déjà été exporté}. Objets jamais modifiés sur place, pour « Annuler » */
+let wp=[];
 /* Barrage, digue, écluse : portions de rive où le fond ne remonte pas. Les points d'un même ouvrage portent le même numéro (3e valeur du point) ;
  un trait est un barrage si ses deux bouts ont le même numéro. bar = bouton « Barrage » enfoncé */
 let bar=false;const VIO='#6a2cff',estB=(a,b)=>!!a[2]&&a[2]===b[2],nB=()=>1+rives.reduce((m,q)=>q.p.reduce((n,p)=>Math.max(n,p[2]||0),m),0);
 function lieB(q,i,j){const a=q.p[i],b=q.p[j];if(a[2]&&b[2]){const x=b[2];for(const p of q.p)if(p[2]===x)p[2]=a[2]}else if(b[2])a[2]=b[2];else{a[2]||=nB();b[2]=a[2]}}
 function delieB(q,i){const n=q.p.length,x=q.p[i][2],y=nB();for(let k=1;k<n;k++){const p=q.p[(i+k)%n];if(p[2]!==x||!q.c&&i+k>=n)break;p[2]=y}}
-const reset=()=>{fin=null;bar=false;S={lat:[],lon:[],z:[],t:[],src:[],flag:[],dz:[],a:[],b:[]};heads={};lvs=[];hand=[];rives=[];act=null;isles=[];srcs=[];undo=[];redo=[];sel=null;demo=false;aic=null;SI=[];SIT=new Map();siR++;listeSI()};
+const reset=()=>{fin=null;wp=[];bar=false;S={lat:[],lon:[],z:[],t:[],src:[],flag:[],dz:[],a:[],b:[]};heads={};lvs=[];hand=[];rives=[];act=null;isles=[];srcs=[];undo=[];redo=[];sel=null;demo=false;aic=null;SI=[];SIT=new Map();siR++;listeSI()};
 const push=(name,pts)=>{const k=srcs.length;srcs.push(name);lvs.push({on:true,l:0});for(const p of pts){S.lat.push(p[0]);S.lon.push(p[1]);S.z.push(p[2]);S.t.push(p[3]??null);S.src.push(k);S.flag.push(0);S.dz.push(0);S.a.push(p[4]??-1);S.b.push(p[5]??-1)}};
 
 /* contours : la rive et les îles s'éditent de la même façon ; p = points, c = fermé */
@@ -201,6 +213,17 @@ async function datTime(f){const v=new DataView(await f.slice(0,64).arrayBuffer()
 
 /* ---------- Lecture / écriture HT (trace Humminbird) ---------- */
 const HTN=21835;
+/* DATA.HWR, waypoints de l'Helix : fiches de 36 octets, gros-boutiste. Octet 8 : 1 waypoint, 16 groupe, 17 contenu d'un groupe, 145 fin */
+const HW=36,W12=12;
+function readHWR(b){const v=new DataView(b),o=[];if(b.byteLength<HW||![0x02020024,0x02030024].includes(v.getUint32(0)))throw Error('waypoints non reconnus');
+ for(let p=0;p+HW<=b.byteLength;p+=HW){const g=v.getUint32(p);if(g!==0x02020024&&g!==0x02030024)break;if(v.getUint8(p+8)!==1)continue;const[la,lo]=toLL(v.getInt32(p+16),v.getInt32(p+20));let n='';for(let i=0;i<W12;i++){const c=v.getUint8(p+24+i);if(!c)break;n+=c>31&&c<127?String.fromCharCode(c):'?'}
+  if(Math.abs(la)<=85&&Math.abs(lo)<=180)o.push({n:n.trim()||'Sans nom',la,lo,ic:v.getUint8(p+9),t:v.getUint32(p+12),s:true})}return o}
+/* même construction que l'export de l'Helix : groupe « Home », liste de ses waypoints (12 par fiche, chaînées), waypoints, fiche de fin */
+function writeHWR(L){const nb=Math.max(1,Math.ceil(L.length/W12)),tot=2+L.length+nb,b=new ArrayBuffer(tot*HW),v=new DataView(b);let p=0;
+ const tete=(i,s,ic)=>{v.setUint32(p,0x02030024);v.setUint16(p+4,i);v.setUint8(p+8,s);v.setUint8(p+9,ic)},nom=t=>[...t].slice(0,11).forEach((c,k)=>v.setUint8(p+24+k,c.charCodeAt(0)&127)),liste=(i,k)=>{tete(i,17,0);v.setUint16(p+10,k<nb-1?0xC000|(1+L.length+k+1):nb>1?0xCFFF:0xFFFF);for(let j=0;j<W12;j++)v.setUint16(p+12+2*j,k*W12+j<L.length?2+k*W12+j:0xFFFF);p+=HW};
+ tete(0,16,1);v.setUint16(p+16,0xFFFF);v.setUint16(p+20,0xC001);nom('Home');p+=HW;liste(1,0);
+ L.forEach((w,k)=>{const[e,n]=toEN(w.la,w.lo);tete(2+k,1,w.ic);v.setUint16(p+10,Math.max(0,Math.min(65535,Math.round((w.z||0)*100))));v.setUint32(p+12,w.t||0);v.setInt32(p+16,e);v.setInt32(p+20,n);nom(w.n);p+=HW});
+ for(let k=1;k<nb;k++)liste(1+L.length+k,k);tete(2999,145,0);for(let i=10;i<HW;i++)v.setUint8(p+i,255);return new Uint8Array(b)}
 function readHT(b){const v=new DataView(b);if(v.byteLength<74||v.getUint32(0)!==0x01030000)throw Error('format HT non reconnu');
  const n=Math.min(v.getUint16(8),HTN);let e=v.getInt32(16),no=v.getInt32(20),out=[],pts=[[e,no,0]];
  for(let k=0;k<n-1;k++){const o=68+k*6;if(o+6>v.byteLength)break;e+=v.getInt16(o);no+=v.getInt16(o+2);const z=v.getUint16(o+4)/100;pts.push([e,no,z])}
@@ -356,7 +379,7 @@ async function load(files){
  files=[...files];const zl=[];for(const f of files)if(/\.zip$/i.test(f.name))try{zl.push(...await dezip(f))}catch(e){msg(`${f.name} : ce fichier zip est illisible.`)}files=[...files.filter(f=>!/\.zip$/i.test(f.name)),...zl];if(!files.length)return;const ext=f=>f.name.split('.').pop().toLowerCase(),notes=[];
  const pj=files.find(f=>ext(f)==='json');
  if(pj){try{apply(JSON.parse(await pj.text()));pname=clean(pj.name).replace(/ \(partage\)( ?\(\d+\))?$/,'');setFile(null);msg(`Projet « ${pname} » rouvert.`);keep()}catch(e){msg('Ce fichier de projet est illisible.')}return}
- if(demo)reset();const before=S.z.length;
+ if(demo)reset();const before=S.z.length,hw=[];
  const dats=files.filter(f=>ext(f)==='dat'),dir=f=>(f.webkitRelativePath||'').split('/').slice(0,-1).join('/');
  /* un seul canal par enregistrement : la profondeur est la même partout */
  const by={};for(const f of files.filter(f=>ext(f)==='son'))(by[dir(f)]??=[]).push(f);
@@ -368,8 +391,9 @@ async function load(files){
   try{const m=await chargeSI(rec||'Enregistrement',a,t0);if(m){nsi++;notes.push(`Side Imaging ${rec||''} : ${m.toLocaleString('fr-FR')} m`);if(deja)continue}}catch(e){notes.push(`Side Imaging ${rec||''} : lecture impossible`)}
   for(const f of pick)try{const p=await readSON(f,t0,q=>msg(`Lecture de ${rec||f.name} : ${Math.round(q*100)} %`));if(p.length)push(rec||f.name,p);else notes.push(`${rec||f.name} : aucune position avec profondeur`)}catch(e){notes.push(`${f.name} : lecture impossible`)}}
  for(const f of files){const x=ext(f);try{let p=null;if(x==='ht')p=readHT(await f.arrayBuffer());else if(x==='gpx')p=readGPX(await f.text());else if(x==='csv'||x==='txt')p=readCSV(await f.text());
-   else if(x==='acu'){const[q,h]=readACU(await f.arrayBuffer());if(q.length)heads[srcs.length]=h;p=q}else if(x==='aic'){aic=readAIC(await f.arrayBuffer());notes.push(`Index chargé : ${aic.length} relevés`)}else if(x==='kml'){const[q,il]=readKML(await f.text(),f.name);mark();if(q.length){if(q.some(k=>k.c))rives=rives.filter(k=>!k.c);const cl=k=>k.p[0].slice(0,2).join()+k.p.length,vu=new Set(rives.map(cl));for(const k of q)if(!vu.has(cl(k)))rives.push(k);notes.push(`${q.length>1?q.length+' rives chargées':'Rive chargée'} depuis ${f.name}`)}if(il.length){for(const p of il)isles.push({p,c:true});notes.push(`${il.length} île(s) chargée(s) depuis ${f.name}`)}}else if(x==='kmz')notes.push(`${f.name} : enregistrez la rive en KML et non en KMZ`);else if(x==='acs')notes.push(`${f.name} : format non lisible ici`);
+   else if(x==='acu'){const[q,h]=readACU(await f.arrayBuffer());if(q.length)heads[srcs.length]=h;p=q}else if(x==='aic'){aic=readAIC(await f.arrayBuffer());notes.push(`Index chargé : ${aic.length} relevés`)}else if(x==='kml'){const[q,il]=readKML(await f.text(),f.name);mark();if(q.length){if(q.some(k=>k.c))rives=rives.filter(k=>!k.c);const cl=k=>k.p[0].slice(0,2).join()+k.p.length,vu=new Set(rives.map(cl));for(const k of q)if(!vu.has(cl(k)))rives.push(k);notes.push(`${q.length>1?q.length+' rives chargées':'Rive chargée'} depuis ${f.name}`)}if(il.length){for(const p of il)isles.push({p,c:true});notes.push(`${il.length} île(s) chargée(s) depuis ${f.name}`)}}else if(x==='kmz')notes.push(`${f.name} : enregistrez la rive en KML et non en KMZ`);else if(x==='hwr')hw.push(...readHWR(await f.arrayBuffer()));else if(x==='acs')notes.push(`${f.name} : format non lisible ici`);
    if(p){if(p.length&&srcs.includes(f.name))notes.push(`${f.name} porte le même nom qu\u2019un relevé déjà chargé, vérifiez les doublons`);if(p.length)push(f.name,p);else notes.push(`${f.name} : pas de profondeur dans ce fichier`)}}catch(e){notes.push(`${f.name} : ${e.message}`)}}
+ if(hw.length)notes.push(prendreWP(hw));
  if(nsi){$('siv').checked=true;$('sid').open=true;await siMaj();notes.push('L\u2019image est dans la rubrique « Side Imaging »')}
  const n=S.z.length-before;msg((n?`${n.toLocaleString('fr-FR')} sondes ajoutées. `:notes.length?'':'Aucune sonde ajoutée. ')+notes.join('. '));
  if(!S.z.length&&!rives.length&&!isles.length&&!aic)example();recompute(true)}
@@ -592,6 +616,7 @@ function render(){
   if(F.p.length>2){g.globalAlpha=.16;g.fillStyle=acc;path(F.p);g.closePath();g.fill('nonzero');g.globalAlpha=1;if(!F.f&&!fig){g.setLineDash([4,6]);path([F.p.at(-1),F.p[0]]);tr(1.5,acc);g.setLineDash([])}}
   path(fig?fig.p:lasso);if(fig)g.closePath();tr(5,'rgba(255,255,255,.9)');tr(2.5,acc);g.lineCap='butt'}
  if(sel&&!rP)for(const[q,b]of rs)for(const k of b){const p=q.p[k];if(!p)continue;const c=xy(p[0],p[1]);g.beginPath();g.arc(sx(c[0]),sy(c[1]),6.5,0,7);g.fillStyle='#fff';g.fill();g.lineWidth=3;g.strokeStyle=acc;g.stroke()}
+ dessinW();
  let L=10**Math.floor(Math.log10(110/V.s));for(const m of[5,2])if(L*m*V.s<=120){L*=m;break}
  const a=cw-20,y=$('sel').classList.contains('on')?84+60:ch-22;const tx=L>=1000?L/1000+' km':L+' m';g.beginPath();g.moveTo(a-L*V.s,y-6);g.lineTo(a-L*V.s,y);g.lineTo(a,y);g.lineTo(a,y-6);g.font='14px "Fira Sans",sans-serif';g.textAlign='right';g.textBaseline='alphabetic';g.lineJoin='round';if(ph){/* liseré, pour rester lisible sur la photo */g.strokeStyle=dark?'#0c2c52':'#fff';g.lineWidth=5;g.stroke();g.lineWidth=4;g.strokeText(tx,a,y-10)}g.strokeStyle=ink;g.fillStyle=ink;g.lineWidth=2;g.stroke();g.fillText(tx,a,y-10)}
 function size(){const b=$('map').getBoundingClientRect(),r=devicePixelRatio||1;cw=b.width;ch=b.height;cv.width=cw*r;cv.height=ch*r;draw();draw3()}
@@ -600,9 +625,62 @@ const info=()=>{$('xinfo').textContent=!X?'':X.B.length?`${X.B.length} traces, $
 let tm=0;const later=()=>{clearTimeout(tm);tm=setTimeout(()=>recompute(),250)};
 function recompute(f){const a=o0.slice(),ox=V.x,oy=V.y;const hold=f?null:ll(ox,oy);correct();if(hold){const q=xy(...hold);V.x=q[0];V.y=q[1]}
  grid();nGr++;niveaux();riveSI();contours();X=null;if($('v-exp').checked)tracks();info();paint();
- const bad=P.filter(p=>p.st&&p.st!==3).length,off=P.filter(p=>p.st===3).length;rels();$('stat').textContent=(demo?'Exemple fictif, à remplacer par vos fichiers. ':'')+`${(P.length-bad-off).toLocaleString('fr-FR')} sondes utilisées, ${bad.toLocaleString('fr-FR')} écartées.`+(Gd?` Fond maximal : ${F(Gd.hi)} m.`:' Pas assez de sondes pour dessiner une carte.')+(Gd&&Gd.coarse?` Mailles agrandies à ${F(Gd.c)} m au lieu de ${F(Math.max(.5,num('cell')))} m, car la zone est grande.`:'')+(tideMiss?` ${tideMiss.toLocaleString('fr-FR')} sondes sans hauteur de marée.`:'');
+ const bad=P.filter(p=>p.st&&p.st!==3).length,off=P.filter(p=>p.st===3).length;rels();listeW();$('stat').textContent=(demo?'Exemple fictif, à remplacer par vos fichiers. ':'')+`${(P.length-bad-off).toLocaleString('fr-FR')} sondes utilisées, ${bad.toLocaleString('fr-FR')} écartées.`+(Gd?` Fond maximal : ${F(Gd.hi)} m.`:' Pas assez de sondes pour dessiner une carte.')+(Gd&&Gd.coarse?` Mailles agrandies à ${F(Gd.c)} m au lieu de ${F(Math.max(.5,num('cell')))} m, car la zone est grande.`:'')+(tideMiss?` ${tideMiss.toLocaleString('fr-FR')} sondes sans hauteur de marée.`:'');
  for(const i of['x-ht','x-gpx'])$(i).disabled=!C.length;$('x-csv').disabled=!P.length;$('x-kml').disabled=!lignes().length&&!isles.some(q=>q.c);$('x-acu').disabled=!Object.keys(heads).length;
  clr();$('undo').disabled=!undo.length;$('redo').disabled=!redo.length;if(f)fit();draw();if(V3.on){if(mesh3())draw3();else show3(false)}keep()}
+
+/* repère de waypoint : la pointe touche l'endroit exact ; dessin selon le symbole du sondeur */
+function epingle(g,a,b,ic,co,k){g.save();g.translate(a,b);g.scale(k,k);g.lineJoin=g.lineCap='round';g.beginPath();g.moveTo(0,0);g.bezierCurveTo(-3,-7,-10,-11,-10,-19);g.arc(0,-19,10,Math.PI,0);g.bezierCurveTo(10,-11,3,-7,0,0);g.closePath();g.strokeStyle='#fff';g.lineWidth=5;g.stroke();g.fillStyle=co;g.fill();
+ g.translate(0,-19);g.strokeStyle=g.fillStyle='#fff';g.lineWidth=1.8;g.beginPath();const l=(...p)=>{g.moveTo(p[0],p[1]);for(let i=2;i<p.length;i+=2)g.lineTo(p[i],p[i+1])};
+ if(ic===3){g.ellipse(-1,0,4.8,2.9,0,0,7);g.fill();g.beginPath();l(3,0,6.6,-3,6.6,3);g.closePath();g.fill()}
+ else if(ic===5){g.arc(0,-4.4,1.5,0,7);l(0,-2.8,0,5.4);l(-2.6,-.8,2.6,-.8);g.moveTo(-5,1.6);g.quadraticCurveTo(-3.6,5.4,0,5.4);g.quadraticCurveTo(3.6,5.4,5,1.6);g.stroke()}
+ else if(ic===9){g.lineWidth=2.6;l(0,-5,0,1);g.stroke();g.beginPath();g.arc(0,4.8,1.6,0,7);g.fill()}
+ else if(ic===11){l(-6,4,-3.6,-2,.4,-4.4,4,-1.6,6,4);g.closePath();g.fill()}
+ else if(ic===12){l(0,5.5,0,-5);g.moveTo(0,3);g.quadraticCurveTo(-5,1,-4.6,-3.4);g.moveTo(0,3);g.quadraticCurveTo(5,1,4.6,-3.4);g.stroke()}
+ else if(ic===13){l(-6,1,6,1,3.6,5,-3.6,5);g.closePath();g.fill();g.beginPath();l(-1,1,2,-5.4);l(-.2,-2.6,4,-1.2);g.stroke()}
+ else if(ic===23){l(-3,5.6,-3,-5.4);g.stroke();g.beginPath();l(-3,-5.4,5,-2.6,-3,.4);g.closePath();g.fill()}
+ else if(ic===27){l(0,5.8,0,1);g.stroke();g.beginPath();g.arc(0,-1.8,4,0,7);g.fill()}
+ else if(ic===28){g.arc(0,0,3.6,0,7);g.fill()}
+ else if(ic===29){g.rect(-5.6,-3,11.2,7.4);g.rect(-2,-5,4,2);g.fill();g.fillStyle=co;g.beginPath();g.arc(0,.7,2.3,0,7);g.fill()}
+ else{l(0,-4.6,4.6,0,0,4.6,-4.6,0);g.closePath();g.fill()}g.restore()}
+/* les vrais waypoints d'abord ; les enregistrements et captures (28, 29) n'ont leur nom que s'il reste de la place */
+const ordW=(L,f)=>L.map((q,i)=>[f(q[3])>27&&f(q[3])<30?1:0,i,q]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(q=>q[2]);
+/* noms : on n'écrit que ceux qui ne se chevauchent pas */
+function nomsW(g,L){const pris=[];g.font='600 14px "Fira Sans",system-ui,sans-serif';g.textAlign='left';g.textBaseline='middle';g.lineJoin='round';for(const[a,b,n]of L){const w=g.measureText(n).width+4,r=[a+13,b-28,a+13+w,b-10];if(pris.some(q=>r[0]<q[2]&&r[2]>q[0]&&r[1]<q[3]&&r[3]>q[1])||L.some(q=>q[0]!==a&&r[0]<q[0]+9&&r[2]>q[0]-9&&r[1]<q[1]&&r[3]>q[1]-29))continue;pris.push(r);g.lineWidth=4;g.strokeStyle='#fff';g.strokeText(n,a+14,b-19);g.fillStyle='#06203f';g.fillText(n,a+14,b-19)}}
+/* noms des symboles de l'Helix ; les plus récents ne sont pas documentés */
+const SYM={0:'Normal',3:'Poisson',5:'Ancre',9:'Danger',11:'Rocher',12:'Herbier',13:'Épave',23:'Drapeau',27:'Arbre',28:'Enregistrement',29:'Capture'};
+const symb=ic=>SYM[ic]||`Symbole ${ic}`,coW=w=>w.s?'#06203f':'#a80f68';
+const lireWP=l=>(Array.isArray(l)?l:[]).filter(w=>w&&isFinite(w.la)&&isFinite(w.lo)).map(w=>({n:String(w.n||'').slice(0,12),la:+w.la,lo:+w.lo,ic:w.ic&255,t:+w.t||0,...(w.s?{s:true}:{}),...(w.x?{x:true}:{})}));
+function dessinW(){if(!wp.length||!$('wv').checked)return;const L=wp.map(w=>{const p=xy(w.la,w.lo);return[sx(p[0]),sy(p[1]),w.n,w]}).filter(p=>p[0]>-150&&p[0]<cw+20&&p[1]>-5&&p[1]<ch+40).sort((a,b)=>a[1]-b[1]);for(const[a,b,,w]of L)epingle(g,a,b,w.ic,coW(w),1);if($('wn').checked)nomsW(g,ordW(L,w=>w.ic))}
+/* en 3D : le repère flotte à la surface, un fil descend jusqu'au fond */
+function fondW(x,y){if(!Gd)return null;const i=Math.round((x-Gd.x0)/Gd.c),j=Math.round((y-Gd.y0)/Gd.c);return i>=0&&j>=0&&i<Gd.W&&j<Gd.H&&Gd.mk[j*Gd.W+i]?Gd.z[j*Gd.W+i]:null}
+function dessinW3(M,r){const c=$('c3w'),w=Math.max(1,Math.round(cw*r)),h=Math.max(1,Math.round(ch*r));if(c.width!==w||c.height!==h){c.width=w;c.height=h}const q=c.getContext('2d');q.setTransform(r,0,0,r,0,0);q.clearRect(0,0,cw,ch);if(!wp.length||!$('wv').checked)return;
+ const vu=(x,y,z)=>{const k=i=>M[i]*x+M[4+i]*y+M[8+i]*z+M[12+i],d=k(3);return d>0?[(k(0)/d+1)/2*cw,(1-k(1)/d)/2*ch,d]:null},L=[];
+ for(const w of wp){const p=xy(w.la,w.lo),X=p[0]-V3.o[0],Y=p[1]-V3.o[1],a=vu(X,Y,0),z=fondW(...p),b=z==null?null:vu(X,Y,-z*V3.ex);if(a)L.push([a[0],a[1],w.n,w,a[2],b])}L.sort((a,b)=>b[4]-a[4]);
+ for(const[a,b,,w,,f]of L){if(f)for(const[co,l]of[['#fff',4],[coW(w),2]]){q.strokeStyle=q.fillStyle=co;q.lineWidth=l;q.beginPath();q.moveTo(a,b);q.lineTo(f[0],f[1]);q.stroke();q.beginPath();q.arc(f[0],f[1],l,0,7);q.fill()}epingle(q,a,b,w.ic,coW(w),1)}if($('wn').checked)nomsW(q,ordW(L.reverse(),w=>w.ic))}
+/* ceux du sondeur : on garde ceux de cette carte, sans doublon ; ceux créés ici et revenus du sondeur sont reconnus */
+function prendreWP(hw){let a=1e9,b=-1e9,c=1e9,d=-1e9;const v=(la,lo)=>{if(la<a)a=la;if(la>b)b=la;if(lo<c)c=lo;if(lo>d)d=lo};for(let i=0;i<S.lat.length;i++)v(S.lat[i],S.lon[i]);for(const q of rives)for(const p of q.p)v(p[0],p[1]);if(a>b)return'Waypoints : chargez d\u2019abord une carte, puis de nouveau DATA.HWR';
+ const f=300/111132,e=f/Math.cos(a*D),ici=hw.filter(w=>w.la>a-f&&w.la<b+f&&w.lo>c-e&&w.lo<d+e),m=(p,q)=>Math.hypot((p.la-q.la)*111132,(p.lo-q.lo)*111320*Math.cos(p.la*D));let n=0,deja=0;const L=wp.slice();
+ for(const w of ici){const k=L.findIndex(q=>q.n===w.n&&m(q,w)<3);if(k<0){L.push(w);n++}else{deja++;if(!L[k].s)L[k]=w}}if(n||deja){mark();wp=L;$('wv').checked=true}
+ const t=(k,s)=>`${k} waypoint${k>1?'s':''}${s}`;return(n?t(n,n>1?' ajoutés':' ajouté'):deja?'Aucun nouveau waypoint':'Aucun waypoint sur cette carte')+(deja?`, ${deja} déjà là`:'')+(hw.length>ici.length?`, ${hw.length-ici.length} ailleurs laissé${hw.length-ici.length>1?'s':''} de côté`:'')}
+const majW=()=>{listeW();$('undo').disabled=!undo.length;$('redo').disabled=!redo.length;draw();draw3();keep(true)};
+function listeW(){$('w0').hidden=!!wp.length;const B=(t,f,a)=>{const b=document.createElement('button');b.textContent=t;b.ariaLabel=a;b.onclick=f;return b};
+ $('wl').replaceChildren(...[...wp].sort((a,b)=>!!a.s-!!b.s||a.n.localeCompare(b.n,'fr',{numeric:true})).map(w=>{const l=document.createElement('div'),x=document.createElement('span'),m=document.createElement('small');x.textContent=w.n;m.textContent=symb(w.ic)+(w.s?', du sondeur':w.x?', créé ici, déjà exporté':', créé ici');x.append(m);
+  l.append(x,B('Voir',()=>{if(V3.on)show3(false);$('wv').checked=true;const p=xy(w.la,w.lo);V.x=p[0];V.y=p[1];V.s=Math.max(V.s,2);draw()},'Voir '+w.n),...(w.s?[]:[B('Modifier',()=>{if(V3.on)show3(false);setTool('wp');const p=xy(w.la,w.lo);V.x=p[0];V.y=p[1];draw();formW(w)},'Modifier '+w.n)]),B('Enlever',()=>{mark();wp=wp.filter(q=>q!==w);majW();msg(`« ${w.n} » enlevé du projet.`+(w.s?' Il reste dans le sondeur.':'')+' « Annuler » le remet.')},'Enlever '+w.n));return l}));
+ const n=wp.filter(w=>!w.s&&!w.x).length,r=wp.filter(w=>!w.s).length;$('x-wp').disabled=!r;$('x-wp').textContent=n||!r?`Exporter pour le sondeur (HWR)${n?' : '+n:''}`:'Exporter de nouveau pour le sondeur (HWR)'}
+/* nom : 11 caractères simples au plus, limite de l'Helix */
+const nomW=t=>t.normalize('NFD').replace(/[^A-Za-z0-9 _-]/g,'').replace(/ +/g,' ').trimStart().slice(0,11);
+let icW=0;function formW(w,la,lo){const h=$('hint'),r=document.createElement('div'),i=document.createElement('input'),s=document.createElement('select'),ok=document.createElement('button'),no=document.createElement('button'),er=document.createElement('p');h.textContent=w?'Modifier ce waypoint. Glissez son repère pour le déplacer.':'Nouveau waypoint : son nom (11 caractères au plus) et son symbole.';
+ let k=1;while(wp.some(q=>q.n==='PC'+String(k).padStart(2,'0')))k++;i.id='wn_';i.ariaLabel='Nom du waypoint';i.value=w?w.n:'PC'+String(k).padStart(2,'0');i.maxLength=11;i.autocomplete='off';i.spellcheck=false;s.ariaLabel='Symbole';
+ const vus=[...new Set(wp.map(q=>q.ic))].filter(c=>!SYM[c]);for(const c of[0,3,5,9,11,12,13,23,27,...vus]){const o=document.createElement('option');o.value=c;o.textContent=SYM[c]||`${symb(c)}, comme ${wp.find(q=>q.ic===c).n}`;s.append(o)}s.value=w?w.ic:icW;if(s.selectedIndex<0)s.selectedIndex=0;
+ er.className='err';er.setAttribute('role','alert');er.hidden=true;const dire=t=>{er.textContent=t;er.hidden=false;i.focus()};
+ const fait=()=>{const n=nomW(i.value).trim();if(!n)return dire('Donnez un nom.');if(i.value.trim()!==n){i.value=n;return dire('Le sondeur n\u2019accepte que des lettres sans accent, chiffres, espaces et tirets. Voici le nom corrigé.')}if(wp.some(q=>q!==w&&q.n.toLowerCase()===n.toLowerCase()))return dire('Ce nom est déjà pris sur cette carte.');
+  mark();icW=+s.value;const o={n,la:w?w.la:la,lo:w?w.lo:lo,ic:icW,t:w?w.t:Math.floor(Date.now()/1000)};wp=w?wp.map(q=>q===w?o:q):[...wp,o];$('wv').checked=true;majW();ask(null)};
+ ok.textContent=w?'Enregistrer':'Ajouter';ok.className='main';ok.onclick=fait;no.textContent='Annuler';no.onclick=()=>ask(null);i.onkeydown=e=>{if(e.key==='Enter')fait();else if(e.key==='Escape')ask(null)};r.className='row';r.append(i,s,ok,no);h.append(r,er);i.focus();i.select()}
+const hitW=q=>{let o=null,b=1e9;if($('wv').checked)for(const w of wp){const p=xy(w.la,w.lo),x=sx(p[0])-q[0],y=sy(p[1])-q[1],d=Math.min(Math.hypot(x,y),Math.hypot(x,y-19));if(d<14&&d<b){b=d;o=w}}return o};
+const toucheW=q=>{const w=hitW(q);if(!w)return formW(null,...ll(wx(q[0]),wy(q[1])));if(!w.s)return formW(w);ask(null);$('hint').textContent=`« ${w.n} » (${symb(w.ic)}) vient du sondeur : modifiez-le sur l\u2019Helix, ou enlevez-le de ce projet dans la rubrique « Waypoints ».`};
+$('x-wp').onclick=()=>{const neufs=wp.filter(w=>!w.s&&!w.x),L=neufs.length?neufs:wp.filter(w=>!w.s);if(!L.length)return;if(L.length>2500)return msg('Trop de waypoints pour l\u2019Helix.');
+ give('waypoints-helix.zip',zip([['MATRIX/DATA.HWR',writeHWR(L.map(w=>({...w,z:fondW(...xy(w.la,w.lo))||0})))]])).then(ok=>{if(!ok)return;const f=new Set(L);wp=wp.map(w=>f.has(w)?{...w,x:true}:w);majW();msg(`${L.length} waypoint${L.length>1?'s':''} dans waypoints-helix.zip. Copiez son dossier MATRIX sur une carte SD vide, puis mettez-la dans l\u2019Helix.`)})};
 
 /* ---------- Liste des relevés : redessinée seulement si elle change ---------- */
 let relKey='';function rels(){const key=JSON.stringify([srcs,lvs,S.z.length]);if(key===relKey)return;relKey=key;if($('rel').contains(document.activeElement)&&$('rel').children.length===srcs.length)return;
@@ -615,9 +693,9 @@ let relKey='';function rels(){const key=JSON.stringify([srcs,lvs,S.z.length]);if
 /* ---------- Historique et édition ---------- */
 const same=(a,b)=>a&&a.length===b.length&&b.every((v,i)=>v===a[i]);let lf=null,ld=null;
 const cp=a=>a.map(q=>({p:q.p.map(p=>p.slice()),c:q.c}));
-const snap=()=>({i:cp(isles),f:lf=same(lf,S.flag)?lf:Uint8Array.from(S.flag),d:ld=same(ld,S.dz)?ld:Float64Array.from(S.dz),h:hand.map(p=>p.slice()),r:cp(rives),n:fin,a:act&&[rives.indexOf(act.q),act.e]});
+const snap=()=>({i:cp(isles),f:lf=same(lf,S.flag)?lf:Uint8Array.from(S.flag),d:ld=same(ld,S.dz)?ld:Float64Array.from(S.dz),h:hand.map(p=>p.slice()),r:cp(rives),n:fin,w:wp.slice(),a:act&&[rives.indexOf(act.q),act.e]});
 const mark=()=>{undo.push(snap());if(undo.length>1000)undo.shift();redo=[]};
-const back=(a,b)=>{if(!a.length)return;b.push(snap());const q=a.pop();S.flag=[...q.f];S.dz=[...q.d];hand=q.h;rives=q.r;fin=q.n;act=q.a&&rives[q.a[0]]&&tool==='shore'?{q:rives[q.a[0]],e:q.a[1]}:null;isles=q.i;close();recompute();ask(null)};
+const back=(a,b)=>{if(!a.length)return;b.push(snap());const q=a.pop();S.flag=[...q.f];S.dz=[...q.d];hand=q.h;rives=q.r;fin=q.n;wp=q.w;act=q.a&&rives[q.a[0]]&&tool==='shore'?{q:rives[q.a[0]],e:q.a[1]}:null;isles=q.i;close();recompute();ask(null)};
 $('undo').onclick=()=>back(undo,redo);$('redo').onclick=()=>back(redo,undo);$('fit').onclick=fit;$('s-clr').onclick=()=>{const il=tool==='isle';mark();if(il)isles=[];else{rives=[];act=null}recompute();ask(null);msg(il?'Îles effacées. « Annuler » les remet.':'Tracé des rives effacé. « Annuler » le remet.');keep(true)};
 function clr(){const il=tool==='isle';$('s-clr').textContent=il?'Effacer les îles':rives.length>1?'Effacer les rives':'Effacer la rive';$('s-clr').disabled=!(il?isles:rives).length}$('only').onclick=()=>{const b=$('only');b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true');legend();draw()};
 /* ---------- Lasso : figure tracée à main levée ----------
@@ -631,7 +709,7 @@ function figure(L){const e=1.5/V.s;let Q=[L[0]];for(const p of L)if(Math.hypot(p
 /* dedans, même si la figure repasse sur elle-même */
 function dedans(x,y,Q){let w=0;for(let i=0,j=Q.length-1;i<Q.length;j=i++){const[a,b]=Q[j],[c,d]=Q[i];if(b<=y){if(d>y&&(c-a)*(y-b)-(x-a)*(d-b)>0)w++}else if(d<=y&&(c-a)*(y-b)-(x-a)*(d-b)<0)w--}return w!==0}
 const close=()=>{fig=null;rs=new Map();sel=null;$('sel').classList.remove('on');draw()};
-const HINT={pan:'',lasso:'Maintenez le clic gauche et entourez les sondes ou les points de rive, puis relâchez. Avec le clic droit'+(/Mac/.test(navigator.platform)?' (deux doigts sur le trackpad)':'')+' maintenu, vous déplacez la carte.',add:'Touchez la carte à l\u2019endroit de la nouvelle sonde.',shore:'Touchez la carte pour commencer une berge ou le tour d\u2019un lac. Ou chargez un tracé Google Earth (KML).',isle:'Touchez le bord de l\u2019île point par point, puis le premier point pour la fermer. Recommencez à côté pour une autre île.'};
+const HINT={pan:'',lasso:'Maintenez le clic gauche et entourez les sondes ou les points de rive, puis relâchez. Avec le clic droit'+(/Mac/.test(navigator.platform)?' (deux doigts sur le trackpad)':'')+' maintenu, vous déplacez la carte.',add:'Touchez la carte à l\u2019endroit de la nouvelle sonde.',shore:'Touchez la carte pour commencer une berge ou le tour d\u2019un lac. Ou chargez un tracé Google Earth (KML).',wp:'Touchez la carte à l\u2019endroit du waypoint. Touchez un waypoint créé ici pour le modifier, glissez-le pour le déplacer.',isle:'Touchez le bord de l\u2019île point par point, puis le premier point pour la fermer. Recommencez à côté pour une autre île.'};
 const EDIT='Glissez un point pour le déplacer, touchez-le pour l\u2019enlever, touchez le trait pour en ajouter un. Pour en enlever plusieurs, utilisez le lasso.',EDI=' Touchez ailleurs pour commencer une autre île.',EDR=' Touchez un bout (rond blanc) pour reprendre une berge, ou ailleurs pour en commencer une autre.';
 function setTool(t){if(act)finir();bar=false;cur=null;tool=t;for(const b of document.querySelectorAll('[data-t]'))b.setAttribute('aria-pressed',b.dataset.t===t);clr();cv.className=t==='pan'?'':'t';ask(null);draw()}
 document.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>setTool(b.dataset.t));
@@ -648,22 +726,25 @@ $('s-del').onclick=()=>{idx(i=>S.flag[i]=1);hand=hand.filter((_,k)=>!sel.has(-1-
 $('s-res').onclick=()=>{idx(i=>{S.flag[i]=0;S.dz[i]=0});close();recompute()};
 $('s-shift').onclick=()=>{const v=num('s-dz');idx(i=>S.dz[i]+=v);hand.forEach((p,k)=>{if(sel.has(-1-k))p[2]+=v});close();recompute()};
 $('s-x').onclick=close;const trim=()=>{for(const q of rives)if(q.c&&q.p.length<3)q.c=false;rives=rives.filter(q=>q.p.length>1||act&&act.q===q&&q.p.length);if(act&&!rives.includes(act.q))act=null;isles=isles.filter(q=>q.p.length&&(!q.c||q.p.length>2))};$('s-riv').onclick=()=>{mark();for(const[q,b]of rs)q.p=q.p.filter((_,k)=>!b.has(k));trim();close();recompute();keep(true)};
-const ptr=new Map();let moved=0,pin=0,grab=null,drag=false;const near=()=>matchMedia('(pointer:coarse)').matches?20:11,edits=()=>tool==='shore'?rives:tool==='isle'?isles:[];
+const ptr=new Map();let moved=0,pin=0,grab=null,drag=false,gw=null;const near=()=>matchMedia('(pointer:coarse)').matches?20:11,edits=()=>tool==='shore'?rives:tool==='isle'?isles:[];
 const hit=q=>{let b=near(),o=null;for(const c of edits())c.p.forEach((p,k)=>{const f=xy(...p),d=Math.hypot(sx(f[0])-q[0],sy(f[1])-q[1]);if(d<b){b=d;o=[c,k]}});return o};
 const at=e=>{const b=cv.getBoundingClientRect();return[e.clientX-b.left,e.clientY-b.top]};
 const zoom=(f,a,b)=>{const x=wx(a),y=wy(b);V.s=Math.max(.0005,Math.min(200,V.s*f));V.x=x-(a-cw/2)/V.s;V.y=y+(b-ch/2)/V.s;draw()};
 cv.addEventListener('wheel',e=>{e.preventDefault();zoom(Math.exp(-e.deltaY*.0015),...at(e))},{passive:false});
-cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptr.set(e.pointerId,at(e));moved=0;if(ptr.size===2){lasso=null;pin=1;grab=null}else grab=hit(at(e));if(ptr.size===2);else if(tool==='lasso'&&e.button===0){close();const q=at(e);lasso=[[wx(q[0]),wy(q[1])]]}});
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptr.set(e.pointerId,at(e));moved=0;gw=null;if(ptr.size===1&&tool==='wp'&&e.button===0){const w=hitW(at(e));if(w&&!w.s)gw={w,d:false}}if(ptr.size===2){lasso=null;pin=1;grab=null}else grab=hit(at(e));if(ptr.size===2);else if(tool==='lasso'&&e.button===0){close();const q=at(e);lasso=[[wx(q[0]),wy(q[1])]]}});
 cv.addEventListener('pointermove',e=>{const q=at(e),o=ptr.get(e.pointerId);
  if(!o){hover(q);if(act&&e.pointerType!=='touch'){cur=q;draw()}return}
  if(ptr.size===2){const other=[...ptr].find(k=>k[0]!==e.pointerId)[1];zoom(Math.hypot(q[0]-other[0],q[1]-other[1])/Math.max(1,Math.hypot(o[0]-other[0],o[1]-other[1])),(q[0]+other[0])/2,(q[1]+other[1])/2);V.x-=(q[0]-o[0])/2/V.s;V.y+=(q[1]-o[1])/2/V.s}
  else if(tool==='lasso'&&lasso)for(const k of e.getCoalescedEvents?.().length?e.getCoalescedEvents():[e]){const c=at(k);lasso.push([wx(c[0]),wy(c[1])])}
+ else if(gw&&!pin){if(moved>4){if(!gw.d){mark();gw.d=true;ask(null)}const p=xy(gw.w.la,gw.w.lo),n=ll(p[0]+(q[0]-o[0])/V.s,p[1]-(q[1]-o[1])/V.s),{x:_,...r}=gw.w,k={...r,la:n[0],lo:n[1]};wp=wp.map(w=>w===gw.w?k:w);gw.w=k}}
  else if(grab&&!pin){if(moved>4){if(!drag){mark();drag=true}const n=ll(wx(q[0]),wy(q[1])),v=grab[0].p[grab[1]][2];if(v)n[2]=v;grab[0].p[grab[1]]=n}}
  else if(!pin&&(moved>5||tool==='pan')){V.x-=(q[0]-o[0])/V.s;V.y+=(q[1]-o[1])/V.s}
  moved+=Math.hypot(q[0]-o[0],q[1]-o[1]);ptr.set(e.pointerId,q);draw()});
-const up=e=>{if(!ptr.delete(e.pointerId))return;try{up2(e)}finally{grab=null;drag=false}};
+const up=e=>{if(!ptr.delete(e.pointerId))return;try{up2(e)}finally{grab=null;drag=false;gw=null}};
 const up2=e=>{const q=at(e),multi=pin;if(!ptr.size)pin=0;if(e.type!=='pointerup'||multi){lasso=null;draw();return}
  if(tool==='lasso'&&lasso){const F=figure(lasso),L=F.p;lasso=null;if(L.length>3&&surf(L)*V.s*V.s>60){const s=new Set(P.filter(p=>p.st!==3&&dedans(p.x,p.y,L)).map(p=>p.i));rs=new Map();let nr=0;for(const q of[...rives,...isles]){const b=new Set();q.p.forEach((p,k)=>{const f=xy(...p);if(dedans(f[0],f[1],L))b.add(k)});if(b.size){rs.set(q,b);nr+=b.size}}$('s-riv').parentNode.hidden=!rs.size;$('s-riv').textContent=`Enlever ${nr.toLocaleString('fr-FR')} point${nr>1?'s':''} de contour`;if(s.size||rs.size){sel=s;fig=F;for(const i of['s-del','s-res','s-shift'])$(i).disabled=!s.size;$('seln').textContent=[s.size&&`${s.size.toLocaleString('fr-FR')} sonde${s.size>1?'s':''}`,nr&&`${nr.toLocaleString('fr-FR')} point${nr>1?'s':''} de contour`].filter(Boolean).join(' et ');$('s-del').textContent=nr&&s.size?'Supprimer les sondes':'Supprimer';$('sel').classList.add('on')}else{close();ask(null);$('hint').textContent='Rien dans cette figure. '+HINT.lasso}}draw()}
+ else if(gw?.d)majW();
+ else if(moved<6&&tool==='wp')toucheW(q);
  else if(moved<6&&tool==='add')ask(ll(wx(q[0]),wy(q[1])));
  else if(drag)recompute();
  else if(moved<6&&tool==='shore'&&bar&&!act){const o=trait(q);if(o){mark();const[c,k]=o,j=(k+1)%c.p.length;estB(c.p[k],c.p[j])?delieB(c,k):lieB(c,k,j);recompute()}ask(null)}
@@ -828,7 +909,7 @@ function render3(){const G=V3.gl,c=$('c3'),r=rP||Math.min(2,devicePixelRatio||1)
  /* droite, haut et arrière de la caméra ; la cible est à mi-profondeur */
  const rx=[cy,sy_,0],up=[-sy_*sp,cy*sp,cp],bk=[sy_*cp,-cy*cp,sp],t=[V3.x,V3.y,-V3.hi*V3.ex*.4],dot=(p,q)=>p[0]*q[0]+p[1]*q[1]+p[2]*q[2];
  const M=new Float32Array([rx[0],up[0],bk[0],0,rx[1],up[1],bk[1],0,rx[2],up[2],bk[2],0,-dot(rx,t),-dot(up,t),-dot(bk,t)-D0,1]);
- G.useProgram(V3.pr);G.uniformMatrix4fv(V3.u.m,false,mul(P,M));G.uniform1f(V3.u.ex,V3.ex);G.uniform1f(V3.u.flat_,0);G.uniform1f(V3.u.mode,0);
+ G.useProgram(V3.pr);const PM=mul(P,M);dessinW3(PM,r);G.uniformMatrix4fv(V3.u.m,false,PM);G.uniform1f(V3.u.ex,V3.ex);G.uniform1f(V3.u.flat_,0);G.uniform1f(V3.u.mode,0);
  const pho=$('p3').checked&&V3.pret&&V3.tp;G.uniform1i(V3.u.tph,0);G.uniform1i(V3.u.tmk,1);G.activeTexture(G.TEXTURE1);G.bindTexture(G.TEXTURE_2D,V3.tm);G.uniform4fv(V3.u.mbox,V3.mbox);G.uniform1f(V3.u.clip,pho?0:1);if(pho){G.activeTexture(G.TEXTURE0);G.bindTexture(G.TEXTURE_2D,V3.tp);G.uniform4fv(V3.u.box,V3.box)}
  G.uniform1f(V3.u.part,pho?($('colf').checked?Math.max(0,Math.min(1,num('opa')/100)):0):1);
  G.uniform1i(V3.u.tpal,3);G.uniform1i(V3.u.tz,4);G.uniform1i(V3.u.pal,0);G.uniform4f(V3.u.lico,...(dark?[1,1,1]:[.02,.1,.2]),$('coll').checked?0:dark?.45:.52);if(V3.pal){G.activeTexture(G.TEXTURE3);G.bindTexture(G.TEXTURE_2D,V3.tpal);G.uniform1f(V3.u.nv,0);G.uniform1f(V3.u.st,V3.st);G.uniform3f(V3.u.gz,...V3.gz);if(V3.pal>1){G.activeTexture(G.TEXTURE4);G.bindTexture(G.TEXTURE_2D,V3.tz)}}
@@ -880,7 +961,7 @@ async function imageA4(nom){
  const t3=V3.on,mw=A4.w-2*A4.m,mh=A4.h-2*A4.m-(nom?A4.n:0),k=Math.min(mw/cw,mh/ch),W=mw/k,H=mh/k,page=document.createElement('canvas');page.width=A4.w;page.height=A4.h;const q=page.getContext('2d'),fd=getComputedStyle(document.body),pa=getComputedStyle($('leg'));
  q.fillStyle='#fff';q.fillRect(0,0,A4.w,A4.h);q.fillStyle=fd.backgroundColor==='rgba(0, 0, 0, 0)'?'#f4e3b1':fd.backgroundColor;q.fillRect(A4.m,A4.m,mw,mh);let manque=0,credit=false;
  if(t3){const a0=cw/ch;/* rendu un peu moins fin puis agrandi : les isobathes de la 3D font toujours un point de large */
-  pendant(k*.62,W,H,()=>{fP=Math.min(1,W/H/a0);render3();q.imageSmoothingQuality='high';q.drawImage($('c3'),A4.m,A4.m,mw,mh)});render3();credit=$('p3').checked&&!!V3.pret}
+  pendant(k*.62,W,H,()=>{fP=Math.min(1,W/H/a0);render3();q.imageSmoothingQuality='high';q.drawImage($('c3'),A4.m,A4.m,mw,mh);q.drawImage($('c3w'),A4.m,A4.m,mw,mh)});render3();credit=$('p3').checked&&!!V3.pret}
  else{const c=document.createElement('canvas');c.width=mw;c.height=mh;const x=c.getContext('2d'),L=new Map(),dess=()=>pendant(k,W,H,()=>{TX=L;g=x;render()});dess();
   if(L.size){msg('Photo aérienne pour l\u2019image…');await Promise.all([...L.values()].map(t=>new Promise(r=>{const i=new Image(),d=setTimeout(r,25e3),z=()=>{clearTimeout(d);r()};i.crossOrigin='anonymous';i.onload=()=>{i.ok=1;t.i=i;z()};i.onerror=z;i.src=t.u})));for(const t of L.values())if(!t.i)manque++;dess();credit=manque<L.size}
   q.drawImage(c,A4.m,A4.m)}
@@ -933,15 +1014,15 @@ $('x-gpx').onclick=()=>{let s='<?xml version="1.0" encoding="UTF-8"?>\n<gpx vers
 $('x-csv').onclick=()=>give('sondes-corrigees.csv','Latitude,Longitude,Depth\r\n'+P.filter(p=>!p.st).map(p=>p.la.toFixed(7)+','+p.lo.toFixed(7)+','+p.z.toFixed(2)).join('\r\n')+'\r\n');
 
 /* ---------- Projet et reprise automatique ---------- */
-let pname='',ph=null,lien=null,force='';const libre=()=>{force='';$('se').textContent='Envoyer ce projet'};const setFile=h=>{ph=h;$('saveas').hidden=!h;$('save').textContent=h?'Enregistrer':'Enregistrer le projet';$('save').title=h?'Met à jour '+h.name:''};const proj=()=>({carto:1,name:pname,lien,S,heads,lvs,hand,rives,shore:rives[0]?.p||[],closed:!!rives[0]?.c,isles,srcs,demo,fin,si:SI.map(({n,d,on,L,r,t,q,a,k,nv,na})=>({n,d,on,L,r,t,q,a,k,nv,na})),par:Object.fromEntries(PAR.map(i=>[i,gv(i)]))});
+let pname='',ph=null,lien=null,force='';const libre=()=>{force='';$('se').textContent='Envoyer ce projet'};const setFile=h=>{ph=h;$('saveas').hidden=!h;$('save').textContent=h?'Enregistrer':'Enregistrer le projet';$('save').title=h?'Met à jour '+h.name:''};const proj=()=>({carto:1,name:pname,lien,S,heads,lvs,hand,rives,shore:rives[0]?.p||[],closed:!!rives[0]?.c,isles,srcs,demo,fin,wp,si:SI.map(({n,d,on,L,r,t,q,a,k,nv,na})=>({n,d,on,L,r,t,q,a,k,nv,na})),par:Object.fromEntries(PAR.map(i=>[i,gv(i)]))});
 /* Copie à donner : même carte, sans l'adresse du serveur, sans date ni heure, sans les en-têtes ACU et avec des noms de relevés neutres.
  Le retard GPS et la marée ont besoin des heures : leur effet est d'abord reporté dans les positions et les profondeurs. */
 function projPartage(){const o=JSON.parse(JSON.stringify(proj())),q=o.S,n=q.z.length,si=new Set(SI.map(k=>k.n));o.lien=null;o.heads={};
  if(num('lag')){for(let i=0;i<n;i++){q.lat[i]=P[i].la;q.lon[i]=P[i].lo}o.par.lag='0'}
  if(tides().length){const dr=num('draft'),lv=num('level');for(let i=0;i<n;i++){q.z[i]=P[i].z-dr+lv+lvs[q.src[i]].l-q.dz[i];if(P[i].st===2)q.flag[i]=1}Object.assign(o.par,{zmin:'-100',zmax:'10000',spike:'0'})}o.par.tide='';
- q.t=q.t.map(()=>null);let c=0;o.srcs=o.srcs.map(k=>si.has(k)?k:'Relevé '+ ++c);for(const k of o.si)k.d=null;return o}
+ q.t=q.t.map(()=>null);let c=0;o.srcs=o.srcs.map(k=>si.has(k)?k:'Relevé '+ ++c);for(const k of o.si)k.d=null;o.wp=$('wpp').checked?o.wp.map(w=>({n:w.n,la:w.la,lo:w.lo,ic:w.ic})):[];return o}
 $('part').onclick=async()=>{if(demo||!S.z.length&&!rives.length)return msg('Chargez d\u2019abord un projet à partager.');const f=(pname||'carte')+' (partage).json';if(await give(f,JSON.stringify(projPartage())))msg(`« ${f} » est prêt à donner : sans l\u2019adresse de votre serveur, ni les dates. Votre projet n\u2019a pas changé.`)};
-function apply(o){if(!o||!o.S||!Array.isArray(o.S.z))throw Error();reset();const n=o.S.z.length;for(const k of['a','b'])o.S[k]??=Array(n).fill(-1);for(const k in S)if(!Array.isArray(o.S[k])||o.S[k].length!==n)throw Error();S=o.S;heads=o.heads||{};hand=o.hand||[];rives=(Array.isArray(o.rives)?o.rives:o.shore?.length?[{p:o.shore,c:o.closed}]:[]).filter(q=>q&&Array.isArray(q.p)&&q.p.length).map(q=>({p:q.p,c:!!q.c&&q.p.length>2}));isles=(o.isles||[]).map(q=>({p:q.p,c:!!q.c}));srcs=o.srcs||[];libre();lien=o.lien&&typeof o.lien.id==='string'?o.lien:null;pname=clean(String(o.name||''));lvs=Array.from({length:Math.max(srcs.length,S.src.reduce((a,b)=>Math.max(a,b+1),0))},(_,k)=>({on:o.lvs?.[k]?.on!==false,l:+o.lvs?.[k]?.l||0}));demo=!!o.demo;fin=o.fin&&Array.isArray(o.fin.m)&&Array.isArray(o.fin.lim)?{m:o.fin.m,lim:o.fin.lim}:null;sv('fh',false);sv('silu',0);sv('sir',true);for(const i of PAR)if(o.par?.[i]!=null)sv(i,o.par[i]);recompute(true);ouvreSI(o.si,o.par?.siw)}
+function apply(o){if(!o||!o.S||!Array.isArray(o.S.z))throw Error();reset();const n=o.S.z.length;for(const k of['a','b'])o.S[k]??=Array(n).fill(-1);for(const k in S)if(!Array.isArray(o.S[k])||o.S[k].length!==n)throw Error();S=o.S;heads=o.heads||{};hand=o.hand||[];rives=(Array.isArray(o.rives)?o.rives:o.shore?.length?[{p:o.shore,c:o.closed}]:[]).filter(q=>q&&Array.isArray(q.p)&&q.p.length).map(q=>({p:q.p,c:!!q.c&&q.p.length>2}));isles=(o.isles||[]).map(q=>({p:q.p,c:!!q.c}));srcs=o.srcs||[];libre();lien=o.lien&&typeof o.lien.id==='string'?o.lien:null;pname=clean(String(o.name||''));lvs=Array.from({length:Math.max(srcs.length,S.src.reduce((a,b)=>Math.max(a,b+1),0))},(_,k)=>({on:o.lvs?.[k]?.on!==false,l:+o.lvs?.[k]?.l||0}));demo=!!o.demo;fin=o.fin&&Array.isArray(o.fin.m)&&Array.isArray(o.fin.lim)?{m:o.fin.m,lim:o.fin.lim}:null;wp=lireWP(o.wp);sv('wv',true);sv('wn',true);sv('wpp',false);sv('fh',false);sv('silu',0);sv('sir',true);for(const i of PAR)if(o.par?.[i]!=null)sv(i,o.par[i]);recompute(true);ouvreSI(o.si,o.par?.siw)}
 /* Chrome et Edge, page ouverte sur l'ordinateur : vraie fenêtre « Enregistrer sous », puis même fichier ensuite.
  Ailleurs : on demande le nom, et le navigateur choisit le dossier. */
 /* application Windows : la fenêtre « Enregistrer sous » vient d'Electron (voir preload.js) */
@@ -974,7 +1055,7 @@ function carteMobile(){const{W,H,c,x0,y0,z,mk}=Gd;let ax=W,bx=-1,ay=H,by=-1;for(
  /* dureté et végétation : 0 à 250, 255 = pas de mesure */
  const fonds={};for(const k of['a','b']){const l=couche(k);if(!l.v)continue;const o=new Uint8Array(w*h);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const j=(y+ay)*W+x+ax;o[y*w+x]=mk[j]&&l.v[j]>=0?Math.round(l.v[j]*250):255}fonds[k]={v:b64(o),ech:l.ech}}
  const[mn,mx,st]=range(),iso=C.filter(q=>!q.l||q.p.length>2).map(q=>{let px=0,py=0;const o=[];for(const p of simp(q.p,.25)){const x=Math.round(p[0]*10),y=Math.round(p[1]*10);o.push(x-px,y-py);px=x;py=y}return[+q.l.toFixed(3),q.cl?1:0,o]});
- return{carte:1,o:o0,k:[kx,ky],W:w,H:h,c,x0:x0+ax*c,y0:y0+ay*c,z:b64(new Uint8Array(q.buffer)),fonds,op:Math.max(0,Math.min(1,num('opa')/100)),st,iso,pal:{c:PALS[$('pal').value]||RL,mn,mx}}}
+ return{carte:1,o:o0,k:[kx,ky],W:w,H:h,c,x0:x0+ax*c,y0:y0+ay*c,z:b64(new Uint8Array(q.buffer)),fonds,wp:$('wv').checked?wp.map(w=>{const p=xy(w.la,w.lo);return[Math.round(p[0]*10)/10,Math.round(p[1]*10)/10,w.n,w.ic,w.s?1:0]}):[],op:Math.max(0,Math.min(1,num('opa')/100)),st,iso,pal:{c:PALS[$('pal').value]||RL,mn,mx}}}
 const comp=async t=>new Uint8Array(await new Response(new Blob([t]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()),decomp=async b=>new Response(b.stream().pipeThrough(new DecompressionStream('gzip'))).text();
 const sm=t=>{$('sm').textContent=t||''};let SV={};try{SV=JSON.parse(localStorage.getItem('carto-serveur'))||{}}catch(e){}
 const svk=()=>{try{localStorage.setItem('carto-serveur',JSON.stringify(SV))}catch(e){}$('sf').hidden=!!SV.jeton;$('so').hidden=!SV.jeton;$('si').textContent=SV.jeton?`Connecté : ${SV.nom}, sur ${SV.url.replace(/^https?:\/\//,'')}`:'';if(SV.url)$('su').value=SV.url;if(SV.nom)$('sn').value=SV.nom};
@@ -1012,7 +1093,7 @@ const lab=()=>{$('rst').textContent=old?'Reprendre mes réglages':'Réinitialise
 $('rst').onclick=()=>{const cur=Object.fromEntries(PAR.map(i=>[i,gv(i)])),to=old||DEF;old=old?null:cur;for(const i of PAR)sv(i,to[i]);lab();recompute();msg(old?'Réglages de départ rétablis.':'Vos réglages sont repris.')};
 
 /* ---------- Démarrage ---------- */
-for(const i of PAR)$(i).addEventListener('input',()=>{old=null;lab();if(i==='lay'&&$('lay').value!=='z')$('colf').checked=true;if(i==='sic'||i==='silu'||i==='sir'||i==='sip'||i==='sich'){siMaj();keep()}else if(i==='opa'||i==='siv'||i==='sio'){draw();draw3();keep()}else if(COLS.includes(i)){paint();draw();if(V3.on&&mesh3())draw3();keep()}else later()});$('v-pts').onchange=draw;$('v-exp').onchange=()=>{if(!X)tracks();info();draw()};
+for(const i of PAR)$(i).addEventListener('input',()=>{old=null;lab();if(i==='wv'||i==='wn'||i==='wpp'){draw();draw3();return keep()}if(i==='lay'&&$('lay').value!=='z')$('colf').checked=true;if(i==='sic'||i==='silu'||i==='sir'||i==='sip'||i==='sich'){siMaj();keep()}else if(i==='opa'||i==='siv'||i==='sio'){draw();draw3();keep()}else if(COLS.includes(i)){paint();draw();if(V3.on&&mesh3())draw3();keep()}else later()});$('v-pts').onchange=draw;$('v-exp').onchange=()=>{if(!X)tracks();info();draw()};
 $('v-ign').onchange=()=>{tErr=0;tiles.clear();$('ign').classList.toggle('on',$('v-ign').checked);draw()};
 if(cl){$('lp3').hidden=true;$('ph').hidden=true;$('phno').hidden=false}
 for(const i of['f-files','f-dir'])$(i).onchange=async e=>{const f=[...e.target.files];e.target.value='';await load(f)};
