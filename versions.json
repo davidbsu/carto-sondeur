@@ -1,12 +1,12 @@
 {
  "carto": 1,
  "windows": {
-  "version": "1.24.0",
+  "version": "1.25.0",
   "coquille": "1.20.0",
-  "sha256": "203d937c633508bccb604dba755c30f6d5ea931ebff95417089b1c3d07ebda1c",
+  "sha256": "21e2ead5ee9e22857529ca1caf525393aeeb1fb9830818ee8fdc466474ab8f2d",
   "notes": [
-   "Un waypoint renommé, déplacé ou changé de symbole sur l’Helix est mis à jour à l’import, au lieu d’être ajouté une deuxième fois",
-   "Le nom du projet ouvert est affiché en haut, à côté du logo"
+   "Le nom du projet ouvert est aligné avec le logo",
+   "Un waypoint renommé, déplacé ou changé de symbole sur l’Helix est mis à jour à l’import, au lieu d’être ajouté une deuxième fois"
   ]
  },
  "serveur": {
