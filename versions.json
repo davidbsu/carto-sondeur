@@ -1,11 +1,12 @@
 {
  "carto": 1,
  "windows": {
-  "version": "1.22.0",
+  "version": "1.24.0",
   "coquille": "1.20.0",
-  "sha256": "30343dc254fab482580da3a470fd2e274be33be348181ce2b42cff441ab1448d",
+  "sha256": "203d937c633508bccb604dba755c30f6d5ea931ebff95417089b1c3d07ebda1c",
   "notes": [
-   "Les zones à compléter sont retirées : la portée autour du bateau, sur le téléphone, montre déjà ce qui est couvert"
+   "Un waypoint renommé, déplacé ou changé de symbole sur l’Helix est mis à jour à l’import, au lieu d’être ajouté une deuxième fois",
+   "Le nom du projet ouvert est affiché en haut, à côté du logo"
   ]
  },
  "serveur": {
