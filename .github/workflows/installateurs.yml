@@ -1,0 +1,153 @@
+# Fabrique le programme Windows (.exe) et le programme Mac (.dmg), puis les range dans « Releases ».
+# Se lance tout seul quand une nouvelle version est déposée. Rien à modifier ici.
+name: Installateurs
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - versions.json
+      - carto-sondeur-windows.zip
+      - carto-sondeur-mac.zip
+      - .github/workflows/installateurs.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installateurs
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  version:
+    name: Lire la version
+    runs-on: ubuntu-latest
+    outputs:
+      v: ${{ steps.lire.outputs.v }}
+      faire: ${{ steps.lire.outputs.faire }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: lire
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENEMENT: ${{ github.event_name }}
+        run: |
+          V=$(jq -r .windows.version versions.json)
+          [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Version illisible dans versions.json"; exit 1; }
+          FAIRE=oui
+          # déjà fabriquée : on ne recommence que si on le demande à la main
+          if [ "$EVENEMENT" = push ]; then
+            N=$(gh release view "v$V" --json assets --jq '[.assets[].name | select(. == "Carto-sondeur-Windows.exe" or . == "Carto-sondeur-Mac.dmg")] | length' 2>/dev/null || echo 0)
+            if [ "$N" = 2 ]; then FAIRE=non; fi
+          fi
+          echo "v=$V" >> "$GITHUB_OUTPUT"
+          echo "faire=$FAIRE" >> "$GITHUB_OUTPUT"
+          echo "Version $V, à fabriquer : $FAIRE" >> "$GITHUB_STEP_SUMMARY"
+
+  windows:
+    name: Programme Windows
+    needs: version
+    if: needs.version.outputs.faire == 'oui'
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      V: ${{ needs.version.outputs.v }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Décompresser
+        shell: pwsh
+        run: Expand-Archive -Path carto-sondeur-windows.zip -DestinationPath travail
+      - name: Installer les outils
+        working-directory: travail/carto-sondeur-windows
+        run: |
+          [ "$(node -p "require('./package.json').version")" = "$V" ] || { echo "::error::carto-sondeur-windows.zip n'est pas en version $V. Déposez tous les fichiers ensemble."; exit 1; }
+          npm install --no-audit --no-fund
+      - name: Fabriquer
+        working-directory: travail/carto-sondeur-windows
+        run: |
+          npx --no-install electron-builder --win --x64 --publish never -c.nsis.artifactName=Carto-sondeur-Windows.exe
+          ls -l dist
+          test "$(wc -c < dist/Carto-sondeur-Windows.exe)" -gt 40000000
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: travail/carto-sondeur-windows/dist/Carto-sondeur-Windows.exe
+          if-no-files-found: error
+          retention-days: 3
+
+  mac:
+    name: Programme Mac
+    needs: version
+    if: needs.version.outputs.faire == 'oui'
+    runs-on: macos-latest
+    timeout-minutes: 40
+    env:
+      V: ${{ needs.version.outputs.v }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Décompresser
+        run: unzip -q carto-sondeur-mac.zip -d travail
+      - name: Installer les outils
+        working-directory: travail/carto-sondeur-mac
+        run: |
+          [ "$(node -p "require('./package.json').version")" = "$V" ] || { echo "::error::carto-sondeur-mac.zip n'est pas en version $V. Déposez tous les fichiers ensemble."; exit 1; }
+          npm install --no-audit --no-fund
+      - name: Fabriquer (Mac récents et Mac Intel)
+        working-directory: travail/carto-sondeur-mac
+        run: |
+          npx --no-install electron-builder --mac dmg --universal --publish never -c.dmg.artifactName=Carto-sondeur-Mac.dmg
+          ls -l dist
+          test "$(wc -c < dist/Carto-sondeur-Mac.dmg)" -gt 40000000
+      - name: Vérifier l'application contenue dans le fichier
+        working-directory: travail/carto-sondeur-mac
+        run: |
+          mkdir vue
+          hdiutil attach dist/Carto-sondeur-Mac.dmg -nobrowse -readonly -mountpoint "$PWD/vue"
+          A="vue/Carto sondeur.app"
+          codesign --verify --deep --strict --verbose=2 "$A"
+          lipo -archs "$A/Contents/MacOS/Carto sondeur"
+          hdiutil detach "$PWD/vue" || hdiutil detach "$PWD/vue" -force
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mac
+          path: travail/carto-sondeur-mac/dist/Carto-sondeur-Mac.dmg
+          if-no-files-found: error
+          retention-days: 3
+
+  publier:
+    name: Ranger dans Releases
+    needs: [version, windows, mac]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      V: ${{ needs.version.outputs.v }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: pret
+          merge-multiple: true
+      - run: |
+          ls -l pret
+          jq -r '"Nouveautés :\n" + ([.windows.notes[] | "- " + .] | join("\n")) + "\n\nExplications : https://davidbsu.github.io/carto-sondeur/"' versions.json > notes.md
+          if gh release view "v$V" > /dev/null 2>&1; then
+            gh release upload "v$V" pret/Carto-sondeur-Windows.exe pret/Carto-sondeur-Mac.dmg --clobber
+          else
+            gh release create "v$V" pret/Carto-sondeur-Windows.exe pret/Carto-sondeur-Mac.dmg --title "Carto sondeur $V" --notes-file notes.md --target "$GITHUB_SHA" --latest
+          fi
+          echo "Carto sondeur $V est prêt dans Releases." >> "$GITHUB_STEP_SUMMARY"
