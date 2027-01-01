@@ -171,7 +171,7 @@ function ouvrir(k) {
   C.lignes ||= C.iso.map(([l, f, p]) => { const o = []; let x = 0, y = 0, L = 0; for (let i = 0; i < p.length; i += 2) { x += p[i]; y += p[i + 1]; if (o.length) L += Math.hypot(p[i], p[i + 1]) / 10; o.push([x / 10, y / 10]); } return { l, z: l, r: !l, f, p: o, L }; });
   niv = borne(parseFloat(mem.get('carto-niv-' + k.id)) || 0);
   R = { st: C.st, mn: C.pal.mn, mx: C.pal.mx }; try { const q = JSON.parse(mem.get('carto-reg-' + k.id)); if (q && q.st > 0 && q.mx > q.mn) R = { st: q.st, mn: q.mn, mx: q.mx }; } catch (e) { } const av = !!(C.fonds && (C.fonds.a || C.fonds.b)); $('fds').hidden = !av; $('fdn').hidden = av; $('fa').disabled = !C.fonds?.a; $('fb').disabled = !C.fonds?.b; choixFond('z'); if (!fond) { fond = true; presse('fon', true); } dessinFond(); lignes(); preparerSI(); reprendreP(); reprendreCible();
-  point = null; tuiles = new Map(); $('pt').hidden = true; menu(false); $('acc').hidden = true; $('vue').hidden = false; ph = true; presse('pho', true); $('cred').hidden = false; niveau(); taille(); chargerW(k); tout(); haut(); chargerT(k); if (!suivi) localiser();
+  point = null; tuiles = new Map(); $('pt').hidden = true; menu(false); $('acc').hidden = true; $('vue').hidden = false; ph = true; presse('pho', true); $('cred').hidden = false; niveau(); taille(); chargerW(k); tout(); haut(); chargerT(k); if (!suivi) localiser(); rappelN();
 }
 $('ret').onclick = () => { envoyerW(); menu(false); mode3(false); liberer3(); arreter(); $('vue').hidden = true; $('acc').hidden = false; for (const t of tuiles.values()) if (t.src) URL.revokeObjectURL(t.src); tuiles.clear(); K = C = Z = img = null; info(''); lister(); };
 let imgS = null, baseN = null;
@@ -472,7 +472,8 @@ function localiser() {
   horl = setInterval(() => { if (!document.hidden && (!moi || Date.now() - moi.t > 8000)) navigator.geolocation.getCurrentPosition(p => { if (suivi != null) recu(p); }, () => { }, { enableHighAccuracy: true, maximumAge: 0, timeout: 12000 }); haut(); dessiner(); }, 5000); eveil();
 }
 function arreter() { finirT(); if (suivi != null) navigator.geolocation.clearWatch(suivi); clearInterval(horl); suivi = null; suivre = false; moi = ancre = capB = capA = null; presse('gps', false); veille?.release().catch(() => { }); veille = null; $('prof').textContent = '–'; }
-async function eveil() { try { if (suivi != null && !document.hidden) veille = await navigator.wakeLock?.request('screen'); } catch (e) { } }
+/* la réponse peut arriver après la fermeture de la carte : le verrou est alors rendu aussitôt */
+async function eveil() { try { if (suivi == null || document.hidden) return; const v = await navigator.wakeLock?.request('screen'); if (!v) return; if (suivi == null || veille && !veille.released) v.release().catch(() => { }); else veille = v; } catch (e) { } }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && suivi != null) eveil(); });
 $('gps').onclick = () => { if (suivi == null) localiser(); suivre = true; presse('gps', true); if (!moi && suivi != null) $('etat').textContent = 'Recherche de votre position…'; if (moi) { V.x = moi.x; V.y = moi.y; if (V.s < 1) V.s = 1.5; if (T) { O.x = moi.x - T.mx; O.y = moi.y - T.my; if (trois) O.d = Math.min(O.d, .8); } dessiner(); } };
 $('pho').onclick = () => { ph = !ph; presse('pho', ph); $('cred').hidden = !ph; if (ph && trois) photo3(); dessiner(); }; $('fon').onclick = () => { fond = !fond; presse('fon', fond); dessiner(); };
@@ -481,7 +482,12 @@ $('cad').onclick = () => { suivre = false; presse('gps', false); trois ? accueil
 const borne = v => Math.max(-Math.floor(fondM * 10) / 10, Math.min(20, Math.round(v * 10) / 10)) || 0;
 let attN = 0;
 /* le chiffre change tout de suite ; la carte suit dès que l'on s'arrête de taper */
-function niveau(d = 0) { niv = borne(niv + d); if (d) { mem.set('carto-niv-' + K.id, niv || null); clearTimeout(attN); const k = K; attN = setTimeout(() => { if (K !== k) return; dessinFond(); lignes(); if (T) T.former(); haut(); majP(); }, 300); } $('nv').textContent = $('nv2').textContent = (niv > 0 ? '+' : niv < 0 ? '−' : '') + fr(Math.abs(niv)) + ' m'; haut(); }
+function niveau(d = 0) { niv = borne(niv + d); if (d) { mem.set('carto-niv-' + K.id, niv || null); dateN(); clearTimeout(attN); const k = K; attN = setTimeout(() => { if (K !== k) return; dessinFond(); lignes(); if (T) T.former(); haut(); majP(); }, 300); } $('nv').textContent = $('nv2').textContent = (niv > 0 ? '+' : niv < 0 ? '−' : '') + fr(Math.abs(niv)) + ' m'; haut(); }
+/* niveau gardé d'une sortie précédente : rappelé une fois par jour, à l'ouverture de la carte ou au réveil du téléphone */
+function dateN() { mem.set('carto-nivd-' + K.id, niv ? Date.now() : null); }
+function rappelN() { if (!K || !niv || $('vue').hidden || document.hidden || document.querySelector('dialog[open]')) return; const t = +mem.get('carto-nivd-' + K.id) || 0, d = new Date(t); if (t && (d.toDateString() === new Date().toDateString() || Date.now() - t < 5 * 36e5)) return;
+  $('rnp').textContent = `Vous utilisiez ${$('nv').textContent} ${t ? 'le ' + d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' }) : 'lors d\'une sortie précédente'}. Ce réglage compte toujours dans les profondeurs affichées.`; $('rnv').showModal(); }
+$('rng').onclick = () => $('rnv').close(); $('rnz').onclick = () => { niveau(-niv); $('rnv').close(); }; $('rnc').onclick = () => { $('rnv').close(); $('niv').showModal(); }; $('rnv').addEventListener('close', () => { if (K) dateN(); }); document.addEventListener('visibilitychange', rappelN);
 /* menu et fenêtres */
 const menu = v => { $('menu').hidden = !v; $('mb').setAttribute('aria-expanded', v); $('mb').setAttribute('aria-label', v ? 'Fermer le menu' : 'Menu de la carte'); };
 $('mb').onclick = () => menu($('menu').hidden); $('menu').addEventListener('click', e => { if (e.target.closest('button')) menu(false); });
@@ -713,7 +719,7 @@ new ResizeObserver(() => { if (C && !$('vue').hidden && ($('vue').clientWidth !=
 
 /* bouton Retour d'Android : une étape d'historique par écran ouvert (carte, enregistrement en cours, 3D, menu, fenêtre). Rien de ceci ne tourne sur iPhone. */
 if (/Android/i.test(navigator.userAgent)) {
-  const FEN = ['niv', 'reg', 'trs', 'wps', 'wpn', 'pod']; let n = history.state?.n || 0, attend = false, averti = 0;
+  const FEN = ['rnv', 'niv', 'reg', 'trs', 'wps', 'wpn', 'pod']; let n = history.state?.n || 0, attend = false, averti = 0;
   const pile = () => { const l = []; if (!$('vue').hidden) { l.push('vue'); if (enr && !averti) l.push('enr'); if (trois) l.push('3d'); if (!$('menu').hidden) l.push('menu'); if (FEN.some(d => $(d).open)) l.push('fen'); } return l; };
   const accorde = () => { if (attend) return; const p = pile().length; while (n < p) history.pushState({ n: ++n }, ''); if (n > p) { attend = true; history.go(p - n); } };
   const fermeUn = q => { if (q === 'fen') for (const d of FEN) $(d).close(); else if (q === 'menu') menu(false); else if (q === '3d') mode3(false); else if (q === 'vue') $('ret').click(); else { averti = Date.now(); $('etat').textContent = 'Enregistrement en cours. Retour encore une fois pour quitter la carte : la trace sera gardée.'; } };

@@ -1,30 +1,32 @@
 {
  "carto": 1,
  "windows": {
-  "version": "1.25.0",
+  "version": "1.26.0",
   "coquille": "1.20.0",
-  "sha256": "21e2ead5ee9e22857529ca1caf525393aeeb1fb9830818ee8fdc466474ab8f2d",
+  "sha256": "cb6e7c9d84f21817c08184ed075c429d66be299670a19e7f681a7d7e06380b4c",
   "notes": [
-   "Le nom du projet ouvert est aligné avec le logo",
-   "Un waypoint renommé, déplacé ou changé de symbole sur l’Helix est mis à jour à l’import, au lieu d’être ajouté une deuxième fois"
+   "« Annuler » retire maintenant proprement un relevé ajouté, et les projets abîmés par ce défaut se rouvrent, réparés",
+   "Avant d’ouvrir un autre projet, le programme vous prévient si la carte ouverte n’est pas enregistrée",
+   "Message clair si la sauvegarde automatique ne fonctionne plus"
   ]
  },
  "serveur": {
-  "version": "1.22.0",
+  "version": "1.23.0",
   "notes": [
-   "Recherche de postes directement sur le téléphone, même sans réseau : menu de la carte, « Postes »",
-   "Les zones à compléter sont retirées : la portée autour du bateau montre déjà ce qui est couvert"
+   "À l’ouverture d’une carte, rappel du niveau d’eau gardé d’une sortie précédente",
+   "La liste des projets est gardée en double sur le serveur",
+   "L’écran ne reste plus allumé après la fermeture d’une carte"
   ],
   "fichiers": [
    {
     "n": "index.html",
     "de": "serveur/index.html.txt",
-    "sha256": "c59af8c73d94259105e9c5ca4943e703073799fbeae9299818c7cfcaa22b87d0"
+    "sha256": "064a8b226b95a65df539238c2859933c137d06a663b76f8974251d05490aea5d"
    },
    {
     "n": "app.js",
     "de": "serveur/app.js.txt",
-    "sha256": "ced77dbc09787f0867d718f3e31b8a3a1a1951d68a7d6505d60958636e661138"
+    "sha256": "eba9ac3e9a4932783a0a0652a09a602617ef7c8cd7f1004319173f1e54c8b454"
    },
    {
     "n": "titre.webp",
@@ -54,12 +56,12 @@
    {
     "n": "api/index.php",
     "de": "serveur/api-index.php.txt",
-    "sha256": "a2597cce0625eb47f8ae08b65571aab2355ceeb832160d698a61307937a88ae8"
+    "sha256": "abb51b78e8db57503b3b98270c4c2537bd43aa5cf1740f1624db4b4aa00249d3"
    },
    {
     "n": "sw.js",
     "de": "serveur/sw.js.txt",
-    "sha256": "512d24269b4285374b5eb89301a64de9e752cb4fb3e97200ea132f2510913591"
+    "sha256": "bc3f5d1d4a39fd632afd4a95e132d79dee5eefd2181f12067c74f56ed0159557"
    }
   ]
  }

@@ -84,6 +84,19 @@ function ecrire(string $f, array $d): void {
     global $D;
     ecrireFichier("$D/$f.json", json_encode($d, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR));
 }
+/* Liste des projets, gardée en double : si l'une est abîmée, l'autre sert. Si les deux le sont, on refuse plutôt que de repartir d'une liste vide. */
+function projets(): array {
+    global $D; $vu = false;
+    foreach (['projets', 'projets-copie'] as $f) {
+        if (!is_file("$D/$f.json")) continue;
+        $vu = true; $j = json_decode((string) @file_get_contents("$D/$f.json"), true);
+        if (is_array($j)) return $j;
+    }
+    if ($vu) refuser('La liste des projets est abîmée sur le serveur. Par précaution, rien n\'a été modifié. Vos cartes y sont toujours.', 500);
+    return [];
+}
+function ecrireProjets(array $l): void { ecrire('projets', $l); copieProjets($l); }
+function copieProjets(array $l): void { try { ecrire('projets-copie', $l); } catch (Throwable $e) { } }
 function corps(): array {
     $t = (string) file_get_contents('php://input', false, null, 0, 20000);
     $j = json_decode($t, true);
@@ -278,14 +291,14 @@ if ($a === 'restaurer' && $m === 'POST') {
 }
 
 if ($a === 'projets' && $m === 'GET') {
-    $l = [];
-    foreach (lire('projets') as $id => $p) $l[] = ['id' => (string) $id] + $p;
+    $l = []; $tous = modifier(function () use ($D): array { $t = projets(); if ($t && !is_file("$D/projets-copie.json")) copieProjets($t); return $t; });
+    foreach ($tous as $id => $p) $l[] = ['id' => (string) $id] + $p;
     usort($l, fn($x, $y) => $y['maj'] <=> $x['maj']);
     repondre(['projets' => $l]);
 }
 
 if (($a === 'projet' || $a === 'carte') && $m === 'GET') {
-    $id = ident(); $l = lire('projets'); $f = "$D/p/$id.$a.gz";
+    $id = ident(); $l = projets(); $f = "$D/p/$id.$a.gz";
     if (!isset($l[$id]) || !is_file($f)) refuser('Projet inconnu.', 404);
     header('Content-Type: application/octet-stream');
     header('X-Carto-Rev: ' . (int) $l[$id]['rev']);
@@ -310,7 +323,7 @@ if ($a === 'projet' && $m === 'POST') {
     $nom = trim((string) preg_replace('/[\x00-\x1f\x7f]+/u', ' ', texte($i, 'nom', 80)));
     if ($nom === '') refuser('Donnez un nom au projet.', 400);
     $r = modifier(function () use ($i, $projet, $carte, $nom, $D): array {
-        $l = lire('projets'); $id = $i['id'] ?? '';
+        $l = projets(); $id = $i['id'] ?? '';
         $neuf = !is_string($id) || !preg_match('/^[0-9a-f]{16}$/D', $id) || !isset($l[$id]);
         if ($neuf) { if (count($l) >= 300) refuser('Trop de projets sur le serveur.', 409); $id = bin2hex(random_bytes(8)); }
         elseif (empty($i['forcer']) && (int) ($i['rev'] ?? 0) !== (int) $l[$id]['rev'])
@@ -318,7 +331,7 @@ if ($a === 'projet' && $m === 'POST') {
         ecrireFichier("$D/p/$id.projet.gz", $projet);
         ecrireFichier("$D/p/$id.carte.gz", $carte);
         $l[$id] = ['nom' => $nom, 'rev' => $neuf ? 1 : (int) $l[$id]['rev'] + 1, 'maj' => time(), 'sondes' => max(0, (int) ($i['sondes'] ?? 0)), 'taille' => strlen($carte)];
-        ecrire('projets', $l);
+        ecrireProjets($l);
         return ['id' => $id] + $l[$id];
     });
     repondre($r);
@@ -327,7 +340,7 @@ if ($a === 'projet' && $m === 'POST') {
 /* ---------- Waypoints créés sur le téléphone, en attente d'être repris par l'ordinateur ---------- */
 if ($a === 'wp' && $m === 'GET') {
     $id = ident();
-    if (!isset(lire('projets')[$id])) refuser('Projet inconnu.', 404);
+    if (!isset(projets()[$id])) refuser('Projet inconnu.', 404);
     repondre(['wp' => array_values(lire("p/$id.wp"))]);
 }
 if ($a === 'wp' && $m === 'POST') {
@@ -340,7 +353,7 @@ if ($a === 'wp' && $m === 'POST') {
     }
     $re = array_filter(array_slice((array) ($c['retraits'] ?? []), 0, 500), $cle);
     modifier(function () use ($id, $aj, $re): void {
-        if (!isset(lire('projets')[$id])) refuser('Projet inconnu.', 404);
+        if (!isset(projets()[$id])) refuser('Projet inconnu.', 404);
         $l = array_diff_key(array_merge(lire("p/$id.wp"), $aj), array_flip($re));
         if (count($l) > 1000) refuser('Trop de waypoints en attente.', 409);
         ecrire("p/$id.wp", $l);
@@ -350,7 +363,7 @@ if ($a === 'wp' && $m === 'POST') {
 
 if ($a === 'projet' && $m === 'DELETE') {
     $id = ident();
-    modifier(function () use ($id, $D): void { $l = lire('projets'); if (!isset($l[$id])) refuser('Projet inconnu.', 404); unset($l[$id]); ecrire('projets', $l); @unlink("$D/p/$id.projet.gz"); @unlink("$D/p/$id.carte.gz"); @unlink("$D/p/$id.wp.json"); });
+    modifier(function () use ($id, $D): void { $l = projets(); if (!isset($l[$id])) refuser('Projet inconnu.', 404); unset($l[$id]); ecrireProjets($l); @unlink("$D/p/$id.projet.gz"); @unlink("$D/p/$id.carte.gz"); @unlink("$D/p/$id.wp.json"); });
     repondre(['ok' => true]);
 }
 refuser('Demande inconnue.', 404);
