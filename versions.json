@@ -1,13 +1,11 @@
 {
  "carto": 1,
  "windows": {
-  "version": "1.26.0",
+  "version": "1.26.1",
   "coquille": "1.20.0",
-  "sha256": "cb6e7c9d84f21817c08184ed075c429d66be299670a19e7f681a7d7e06380b4c",
+  "sha256": "b1dffdda66cee11569eb9f2ce8151402859c3b1680ad05341884f9c2091d1e02",
   "notes": [
-   "« Annuler » retire maintenant proprement un relevé ajouté, et les projets abîmés par ce défaut se rouvrent, réparés",
-   "Avant d’ouvrir un autre projet, le programme vous prévient si la carte ouverte n’est pas enregistrée",
-   "Message clair si la sauvegarde automatique ne fonctionne plus"
+   "Sur un petit écran, le bouton « Nouveau » reste avec les autres boutons, au lieu de passer sous le logo"
   ]
  },
  "serveur": {
